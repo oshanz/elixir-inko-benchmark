@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -10,6 +10,7 @@ eval "$(mise env -s bash)"
 : "${NBODY:=5000000}" "${SPECTRAL:=1500}" "${TREES:=19}" "${PARSE:=1000000}"
 : "${SPAWNS:=1000000}" "${SPAWN_RUNS:=5}" "${PROCS:=1000}" "${HOPS:=5000000}" "${RING_RUNS:=5}"
 : "${PIPE_RECORDS:=5000000}" "${PIPE_RUNS:=5}"
+: "${CHURN_LIVE:=1000000}" "${CHURN_ITERS:=200000}" "${CHURN_RUNS:=5}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
@@ -133,6 +134,24 @@ pipeline() {
   fi
 }
 
+churn() {
+  local lang cmd out stats run
+  echo "language,run,sum,p999_ns,max_ns,peak_rss_kb" > results/churn.csv
+  for lang in elixir inko; do
+    cmd=$("${lang}_cmd" churn "$CHURN_LIVE" "$CHURN_ITERS")
+    for run in $(seq "$CHURN_RUNS"); do
+      stats=$(mktemp)
+      out=$(timed "$stats" $cmd)
+      echo "$lang,$run,${out// /,},$(<"$stats")" | tee -a results/churn.csv
+      rm "$stats"
+    done
+  done
+  if (( $(tail -n +2 results/churn.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+    echo "churn: the checksums differ" >&2
+    exit 1
+  fi
+}
+
 case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
@@ -140,6 +159,7 @@ case "${1:-all}" in
   spawn) build; spawn ;;
   largemsg) build; largemsg ;;
   pipeline) build; pipeline ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|all]" >&2; exit 1 ;;
+  churn) build; churn ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|all]" >&2; exit 1 ;;
 esac

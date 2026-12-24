@@ -6,7 +6,7 @@
 | 4 | Data pipeline | Generate, transform and aggregate records in separate processes | Records per second, memory | **about 4.98M records/s**<br>about 492 MiB | about 0.48M records/s<br>**about 162 MiB** | Elixir 10x faster; Inko 3.0x less memory |
 | 5 | CPU-bound | n-body, spectral-norm, binary-trees, parsing | Run time | n-body: 8.84 s, 67 MiB<br>spectral-norm: 2.73 s, 67 MiB<br>binary-trees: **1.22 s**, 188 MiB<br>parsing: **1.14 s**, 635 MiB | n-body: **0.58 s**, **3.4 MiB**<br>spectral-norm: **0.17 s**, **3.5 MiB**<br>binary-trees: 5.49 s, **75 MiB**<br>parsing: 1.56 s, **46 MiB** | n-body: Inko 15x faster, 20x less memory<br>spectral-norm: Inko 16x faster, 19x less memory<br>binary-trees: Elixir 4.5x faster, Inko 2.5x less memory<br>parsing: Elixir 1.4x faster, Inko 14x less memory |
 | 6 | Parallel scaling | Run CPU work on 1, 2, 4 and 8 cores | Speedup per core |  |  |  |
-| 7 | Allocation churn | Allocate and drop many objects under load | p99.9 and max latency |  |  |  |
+| 7 | Allocation churn | Allocate and drop many objects under load | p99.9 and max latency | **p99.9 about 24 µs**<br>max about 15.6 ms<br>about 367 MiB | p99.9 about 30 µs<br>**max about 1.1 ms**<br>**about 49 MiB** | Elixir 1.2x lower p99.9; Inko 14x lower max, 7.5x less memory |
 | 8 | Memory footprint | Hold 100k processes with real state | Peak and steady memory |  |  |  |
 | 9 | Startup | Run a short command-line program | Wall-clock time | 144 ms<br>67 MiB | **1.4 ms**<br>**4 MiB** | Inko 103x faster, 17x less memory |
 | 10 | Fairness | Send small requests while other processes hog the CPU | p99 and p99.9 latency |  |  |  |
@@ -22,24 +22,25 @@ First run, 2026-12-24, on an AMD Ryzen 5 4600H (6 cores, 12 threads), Linux 6.18
 
 Sizes: data pipeline 5,000,000 records through three processes; large messages 1,000 x 1,000 nested integers passed back and forth between two processes for 200 hops; spawn 1,000,000 processes; ring 1,000 processes and 5,000,000 hops; n-body 5,000,000 steps; spectral-norm n = 1,500; binary-trees depth 19; parsing 1,000,000 lines; startup prints one line.
 
-The spawn, large-messages and pipeline rows were measured later, on macOS, so it isn't directly comparable with the Linux numbers. It is the mean of 5 runs; memory is peak RSS of the whole process, and each process replies once and exits.
+The spawn, large-messages, pipeline and churn rows were measured later, on macOS, so it isn't directly comparable with the Linux numbers. It is the mean of 5 runs; memory is peak RSS of the whole process, and each process replies once and exits.
 
 These are preliminary: the CPU governor was `schedutil`, not `performance`, and the machine was not idle. Elixir times include about 0.14 s of BEAM startup.
 
 ## Running
 
-Cases 9 (startup), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring) and 1 (spawn) are implemented. Tool versions are pinned in `mise.toml`.
+Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring) and 1 (spawn) are implemented. Tool versions are pinned in `mise.toml`.
 
 ```sh
 mise install
 ./run.sh            # everything
-./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline
+./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn
 NBODY=1000000 ./run.sh cpu
 ```
 
 Results are written to `results/`.
 
 - Data pipeline: one record is one message per stage, and the generator doesn't wait for the later stages, so the mailboxes fill up; that is where the memory goes.
+- Allocation churn: one process holds 1,000,000 live pairs, then runs 200,000 iterations that each allocate 1,000 short-lived pairs, sum them and drop them. Latency is the time of one iteration; p99.9 and max are the mean over 5 runs. Inko's max varied a lot between runs (75 µs to 5.2 ms), so it needs more runs.
 - Large messages: Erlang copies the structure on every send, while Inko moves a `uni` value without copying, so this case mostly shows that difference.
 - Elixir is compiled ahead of time and run with plain `erl`, without the `elixir` command's boot.
 - Inko 0.22 has no `Float` square root in its standard library, so the Inko programs call C's `sqrt`.

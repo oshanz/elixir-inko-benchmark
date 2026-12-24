@@ -1,0 +1,58 @@
+import std.env
+import std.stdio (Stdout)
+import std.time (Instant)
+
+type Pair {
+  let @a: Int
+  let @b: Int
+}
+
+fn churn -> Int {
+  let batch = []
+  let mut n = 1000
+
+  while n > 0 {
+    batch.push(Pair(a: n, b: n * 2))
+    n -= 1
+  }
+
+  let mut sum = 0
+
+  for p in batch.iter { sum += (p.a + p.b) }
+
+  sum
+}
+
+type async Main {
+  fn async main {
+    let live = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let iters = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+    # Long-lived data that stays allocated during the whole run.
+    let held = []
+    let mut i = 1
+
+    while i <= live {
+      held.push(Pair(a: i, b: i + 1))
+      i += 1
+    }
+
+    let lats = []
+    let mut sum = 0
+    let mut left = iters
+
+    while left > 0 {
+      let start = Instant.new
+
+      sum += churn
+      lats.push(start.elapsed.to_nanos)
+      left -= 1
+    }
+
+    lats.sort
+    let n = lats.size
+    let p999 = lats.get(n * 999 / 1000).or_panic
+    let max = lats.get(n - 1).or_panic
+
+    Stdout.new.print('${sum + held.size} ${p999} ${max}')
+  }
+}
