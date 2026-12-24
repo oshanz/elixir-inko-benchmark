@@ -1,20 +1,20 @@
-| # | Case | What to do | Measure | Elixir | Inko |
-|---|---|---|---|---|---|
-| 1 | Spawn cost | Start 100k to 1M processes that each reply once | Spawn time, memory per process |  |  |
-| 2 | Ring | Pass a token around 1,000 processes millions of times | Messages per second | **about 3.05M msg/s**<br>about 73 MiB | about 0.55M msg/s<br>**about 11 MiB** |
-| 3 | Large messages | Send big nested structures between processes | Throughput, peak memory |  |  |
-| 4 | Data pipeline | Generate, transform and aggregate records in separate processes | Records per second, memory |  |  |
-| 5 | CPU-bound | n-body, spectral-norm, binary-trees, parsing | Run time | n-body: 8.84 s, 67 MiB<br>spectral-norm: 2.73 s, 67 MiB<br>binary-trees: **1.22 s**, 188 MiB<br>parsing: **1.14 s**, 635 MiB | n-body: **0.58 s**, **3.4 MiB**<br>spectral-norm: **0.17 s**, **3.5 MiB**<br>binary-trees: 5.49 s, **75 MiB**<br>parsing: 1.56 s, **46 MiB** |
-| 6 | Parallel scaling | Run CPU work on 1, 2, 4 and 8 cores | Speedup per core |  |  |
-| 7 | Allocation churn | Allocate and drop many objects under load | p99.9 and max latency |  |  |
-| 8 | Memory footprint | Hold 100k processes with real state | Peak and steady memory |  |  |
-| 9 | Startup | Run a short command-line program | Wall-clock time | 144 ms<br>67 MiB | **1.4 ms**<br>**4 MiB** |
-| 10 | Fairness | Send small requests while other processes hog the CPU | p99 and p99.9 latency |  |  |
-| 11 | Broadcast | Send a 1 MB binary to 10,000 subscribers | Delivery time, memory |  |  |
-| 12 | Many connections | Hold many WebSocket or TCP clients | Max connections, latency, memory |  |  |
-| 13 | Building output | Assemble large responses from many small strings | Throughput, allocations |  |  |
-| 14 | HTTP + JSON | Parse, compute and respond under load | Requests per second, latency |  |  |
-| 15 | Fault recovery | Inject failures under load | Throughput during failures |  |  |
+| # | Case | What to do | Measure | Elixir | Inko | Result |
+|---|---|---|---|---|---|---|
+| 1 | Spawn cost | Start 100k to 1M processes that each reply once | Spawn time, memory per process |  |  |  |
+| 2 | Ring | Pass a token around 1,000 processes millions of times | Messages per second | **about 3.05M msg/s**<br>about 73 MiB | about 0.55M msg/s<br>**about 11 MiB** | Elixir 5.5x faster; Inko 6.6x less memory |
+| 3 | Large messages | Send big nested structures between processes | Throughput, peak memory |  |  |  |
+| 4 | Data pipeline | Generate, transform and aggregate records in separate processes | Records per second, memory |  |  |  |
+| 5 | CPU-bound | n-body, spectral-norm, binary-trees, parsing | Run time | n-body: 8.84 s, 67 MiB<br>spectral-norm: 2.73 s, 67 MiB<br>binary-trees: **1.22 s**, 188 MiB<br>parsing: **1.14 s**, 635 MiB | n-body: **0.58 s**, **3.4 MiB**<br>spectral-norm: **0.17 s**, **3.5 MiB**<br>binary-trees: 5.49 s, **75 MiB**<br>parsing: 1.56 s, **46 MiB** | n-body: Inko 15x faster, 20x less memory<br>spectral-norm: Inko 16x faster, 19x less memory<br>binary-trees: Elixir 4.5x faster, Inko 2.5x less memory<br>parsing: Elixir 1.4x faster, Inko 14x less memory |
+| 6 | Parallel scaling | Run CPU work on 1, 2, 4 and 8 cores | Speedup per core |  |  |  |
+| 7 | Allocation churn | Allocate and drop many objects under load | p99.9 and max latency |  |  |  |
+| 8 | Memory footprint | Hold 100k processes with real state | Peak and steady memory |  |  |  |
+| 9 | Startup | Run a short command-line program | Wall-clock time | 144 ms<br>67 MiB | **1.4 ms**<br>**4 MiB** | Inko 103x faster, 17x less memory |
+| 10 | Fairness | Send small requests while other processes hog the CPU | p99 and p99.9 latency |  |  |  |
+| 11 | Broadcast | Send a 1 MB binary to 10,000 subscribers | Delivery time, memory |  |  |  |
+| 12 | Many connections | Hold many WebSocket or TCP clients | Max connections, latency, memory |  |  |  |
+| 13 | Building output | Assemble large responses from many small strings | Throughput, allocations |  |  |  |
+| 14 | HTTP + JSON | Parse, compute and respond under load | Requests per second, latency |  |  |  |
+| 15 | Fault recovery | Inject failures under load | Throughput during failures |  |  |  |
 
 ## About the results
 
