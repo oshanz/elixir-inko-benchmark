@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 eval "$(mise env -s bash)"
 
 : "${NBODY:=5000000}" "${SPECTRAL:=1500}" "${TREES:=19}" "${PARSE:=1000000}"
-: "${PROCS:=1000}" "${HOPS:=5000000}" "${RING_RUNS:=5}"
+: "${SPAWNS:=1000000}" "${SPAWN_RUNS:=5}" "${PROCS:=1000}" "${HOPS:=5000000}" "${RING_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
 mkdir -p build/elixir results
@@ -59,6 +59,24 @@ timed() { # statsfile cmd...
   fi
 }
 
+spawn() {
+  local lang cmd out stats run
+  echo "language,run,sum,spawns_per_sec,peak_rss_kb" > results/spawn.csv
+  for lang in elixir inko; do
+    cmd=$("${lang}_cmd" spawn "$SPAWNS")
+    for run in $(seq "$SPAWN_RUNS"); do
+      stats=$(mktemp)
+      out=$(timed "$stats" $cmd)
+      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/spawn.csv
+      rm "$stats"
+    done
+  done
+  if (( $(tail -n +2 results/spawn.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+    echo "spawn: the reply sums differ" >&2
+    exit 1
+  fi
+}
+
 ring() {
   local lang cmd out stats
   echo "language,run,final_node,messages_per_sec,peak_rss_kb" > results/ring.csv
@@ -81,6 +99,7 @@ case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
   ring) build; ring ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring ;;
-  *) echo "usage: $0 [startup|cpu|ring|all]" >&2; exit 1 ;;
+  spawn) build; spawn ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|all]" >&2; exit 1 ;;
 esac

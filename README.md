@@ -1,6 +1,6 @@
 | # | Case | What to do | Measure | Elixir | Inko | Result |
 |---|---|---|---|---|---|---|
-| 1 | Spawn cost | Start 100k to 1M processes that each reply once | Spawn time, memory per process |  |  |  |
+| 1 | Spawn cost | Start 100k to 1M processes that each reply once | Spawn time, memory per process | **about 1.13M spawns/s**<br>about 291 MiB | about 1.05M spawns/s<br>**about 57 MiB** | Elixir 1.08x faster; Inko 5.1x less memory |
 | 2 | Ring | Pass a token around 1,000 processes millions of times | Messages per second | **about 3.05M msg/s**<br>about 73 MiB | about 0.55M msg/s<br>**about 11 MiB** | Elixir 5.5x faster; Inko 6.6x less memory |
 | 3 | Large messages | Send big nested structures between processes | Throughput, peak memory |  |  |  |
 | 4 | Data pipeline | Generate, transform and aggregate records in separate processes | Records per second, memory |  |  |  |
@@ -20,18 +20,20 @@
 
 First run, 2026-12-24, on an AMD Ryzen 5 4600H (6 cores, 12 threads), Linux 6.18. Elixir 1.20.5 (Erlang 29.1.2), Inko 0.22.0. Better values in the table above are in bold, and blank cells are not implemented yet. Each program result is run time or throughput, then peak memory.
 
-Sizes: ring 1,000 processes and 5,000,000 hops; n-body 5,000,000 steps; spectral-norm n = 1,500; binary-trees depth 19; parsing 1,000,000 lines; startup prints one line.
+Sizes: spawn 1,000,000 processes; ring 1,000 processes and 5,000,000 hops; n-body 5,000,000 steps; spectral-norm n = 1,500; binary-trees depth 19; parsing 1,000,000 lines; startup prints one line.
+
+The spawn row was measured later, on macOS, so it isn't directly comparable with the Linux numbers. It is the mean of 5 runs; memory is peak RSS of the whole process, and each process replies once and exits.
 
 These are preliminary: the CPU governor was `schedutil`, not `performance`, and the machine was not idle. Elixir times include about 0.14 s of BEAM startup.
 
 ## Running
 
-Cases 9 (startup), 5 (CPU-bound) and 2 (ring) are implemented. Tool versions are pinned in `mise.toml`.
+Cases 9 (startup), 5 (CPU-bound), 2 (ring) and 1 (spawn) are implemented. Tool versions are pinned in `mise.toml`.
 
 ```sh
 mise install
 ./run.sh            # everything
-./run.sh cpu        # or: startup, ring
+./run.sh cpu        # or: startup, ring, spawn
 NBODY=1000000 ./run.sh cpu
 ```
 

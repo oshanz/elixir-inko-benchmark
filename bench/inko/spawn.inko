@@ -1,0 +1,38 @@
+import std.env
+import std.stdio (Stdout)
+import std.sync (Future, Promise)
+import std.time (Instant)
+
+type async Worker {
+  fn async reply(id: Int, done: uni Promise[Int]) {
+    done.set(id)
+  }
+}
+
+type async Main {
+  fn async main {
+    let count = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let futures = []
+    let start = Instant.new
+    let mut i = count
+
+    while i > 0 {
+      match Future.new {
+        case (future, promise) -> {
+          futures.push(future)
+          Worker().reply(i, promise)
+        }
+      }
+
+      i -= 1
+    }
+
+    let mut sum = 0
+
+    for f in futures.into_iter { sum += f.get }
+
+    let ns = start.elapsed.to_nanos
+
+    Stdout.new.print('${sum} ${count * 1000000000 / ns}')
+  }
+}
