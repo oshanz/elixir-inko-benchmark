@@ -9,7 +9,7 @@
 | 7 | Allocation churn | Allocate and drop many objects under load | p99.9 and max latency | **p99.9 about 24 µs**<br>max about 15.6 ms<br>about 367 MiB | p99.9 about 30 µs<br>**max about 1.1 ms**<br>**about 49 MiB** | Elixir 1.2x lower p99.9; Inko 14x lower max, 7.5x less memory |
 | 8 | Memory footprint | Hold 100k processes with real state | Peak and steady memory |  |  |  |
 | 9 | Startup | Run a short command-line program | Wall-clock time | 144 ms<br>67 MiB | **1.4 ms**<br>**4 MiB** | Inko 103x faster, 17x less memory |
-| 10 | Fairness | Send small requests while other processes hog the CPU | p99 and p99.9 latency |  |  |  |
+| 10 | Fairness | Send small requests while other processes hog the CPU | p99 and p99.9 latency | **p99 about 9.0 ms<br>p99.9 about 16 ms**<br>about 68 MiB | starved: no result within 60 s | Elixir answers; Inko never does with 100 hogs |
 | 11 | Broadcast | Send a 1 MB binary to 10,000 subscribers | Delivery time, memory |  |  |  |
 | 12 | Many connections | Hold many WebSocket or TCP clients | Max connections, latency, memory |  |  |  |
 | 13 | Building output | Assemble large responses from many small strings | Throughput, allocations |  |  |  |
@@ -24,16 +24,18 @@ Sizes: data pipeline 5,000,000 records through three processes; large messages 1
 
 The spawn, large-messages, pipeline and churn rows were measured later, on macOS, so it isn't directly comparable with the Linux numbers. It is the mean of 5 runs; memory is peak RSS of the whole process, and each process replies once and exits.
 
+The fairness row was measured on 2026-12-25 on the Linux machine above (Ryzen 5 4600H, Linux 6.18): 100 hog processes, 10,000 requests with one due every 1 ms, mean of 5 runs.
+
 These are preliminary: the CPU governor was `schedutil`, not `performance`, and the machine was not idle. Elixir times include about 0.14 s of BEAM startup.
 
 ## Running
 
-Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring) and 1 (spawn) are implemented. Tool versions are pinned in `mise.toml`.
+Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring), 1 (spawn) and 10 (fairness) are implemented. Tool versions are pinned in `mise.toml`.
 
 ```sh
 mise install
 ./run.sh            # everything
-./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn
+./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn, fairness
 NBODY=1000000 ./run.sh cpu
 ```
 
@@ -43,5 +45,6 @@ Results are written to `results/`.
 - Allocation churn: one process holds 1,000,000 live pairs, then runs 200,000 iterations that each allocate 1,000 short-lived pairs, sum them and drop them. Latency is the time of one iteration; p99.9 and max are the mean over 5 runs. Inko's max varied a lot between runs (75 µs to 5.2 ms), so it needs more runs.
 - Large messages: Erlang copies the structure on every send, while Inko moves a `uni` value without copying, so this case mostly shows that difference.
 - Elixir is compiled ahead of time and run with plain `erl`, without the `elixir` command's boot.
+- Fairness: latency runs from when a request was due, not when it was sent, so a late timer counts. Idle (`FAIR_HOGS=0`), p99 was about 1.8 ms in Elixir and 10 ms in Inko, nearly all of it the client waking late. With 11 hogs, one fewer than the 12 threads, p99 was about 3.4 ms and 11 ms. With 12 or more, Inko never finished. These two settings were run by hand and are not in `results/`.
 - Inko 0.22 has no `Float` square root in its standard library, so the Inko programs call C's `sqrt`.
 - Inko evaluates binary operators strictly left to right, so parenthesize mixed expressions.

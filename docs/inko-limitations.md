@@ -1,6 +1,6 @@
 # Inko limitations found
 
-Found while writing the startup, CPU-bound and ring benchmarks with Inko 0.22.0 (2026-12-24).
+Found while writing the benchmarks with Inko 0.22.0 (from 2026-12-24).
 
 ## Language and standard library
 
@@ -8,6 +8,8 @@ Found while writing the startup, CPU-bound and ring benchmarks with Inko 0.22.0 
 |---|---|---|
 | No operator precedence: binary operators run strictly left to right | `a * b + c * d` means `((a * b) + c) * d`. It compiles and gives wrong results: `nbody` got NaN energy and printed 0 | Parenthesize every mixed expression |
 | No square root found for `Float` | `nbody` and `spectralnorm` could not be written with the standard library alone. Based on the `Float` API docs and a compile error, not a full search of the library | Call C's `sqrt` with `import extern 'm'` |
+| Busy processes are not preempted: once they occupy every thread, nothing else runs | In `fairness`, 11 hogs on 12 threads work and 12 starve everything, including a sleeping `Main`. Hog loops with method calls, recursion, array allocation or string building starved it too. Seen by testing, not confirmed in the runtime source | None used; the case reports `starved` |
+| `sleep` of 1 ms woke about 10 ms late on idle Linux | A 1 ms request schedule went out in bursts | None; latency is measured from the due time |
 | `Option[Node]` is not sendable as written, where `Node` is a process type | The compiler rejects storing it in a process field, even `Option.None` | Wrap it: `recover Option.Some(node)` |
 
 ## Smaller surprises
@@ -28,5 +30,6 @@ One preliminary run, with sizes and machine details in the [README](../README.md
 | Ring, messages per second | about 5.5 times lower |
 | binary-trees, run time | 4.5 times slower |
 | parsing, run time | 1.4 times slower |
+| fairness, 100 hogs | no result within 60 s |
 
-Inko was faster on startup, n-body and spectral-norm, and used less peak memory in every case.
+Inko was faster on startup, n-body and spectral-norm, and used less peak memory in every case that finished.

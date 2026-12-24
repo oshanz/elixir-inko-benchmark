@@ -1,0 +1,93 @@
+import std.env
+import std.process (sleep)
+import std.stdio (Stdout)
+import std.sync (Future, Promise)
+import std.time (Duration, Instant)
+
+type async Hog {
+  # Busy work that never sleeps or messages.
+  fn async spin(seed: Int) {
+    let mut x = seed
+
+    # The exit is practically never taken; it keeps the arithmetic live.
+    while x != 0 { x = x.wrapping_mul(31).wrapping_add(7) }
+  }
+}
+
+type async Collector {
+  let @start: Instant
+  let @lats: Array[Int]
+  let @lates: Array[Int]
+  let mut @sum: Int
+
+  fn async mut request(id: Int, due: Int, late: Int) {
+    @lats.push(@start.elapsed.to_nanos - due)
+    @lates.push(late)
+    @sum += id
+  }
+
+  fn async mut finish(done: uni Promise[String]) {
+    @lats.sort
+    @lates.sort
+    let n = @lats.size
+    let p99 = @lats.get(n * 990 / 1000).or_panic
+    let p999 = @lats.get(n * 999 / 1000).or_panic
+    let max = @lats.get(n - 1).or_panic
+    let late = @lates.get(n * 999 / 1000).or_panic
+
+    done.set(recover '${@sum} ${p99} ${p999} ${max} ${late}')
+  }
+}
+
+type async Echo {
+  let @collector: Collector
+
+  fn async request(id: Int, due: Int, late: Int) {
+    @collector.request(id, due, late)
+  }
+
+  fn async finish(done: uni Promise[String]) {
+    @collector.finish(done)
+  }
+}
+
+type async Main {
+  fn async main {
+    let hogs = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let requests = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+    let start = Instant.new
+    let echo = Echo(
+      collector: Collector(start: start, lats: recover [], lates: recover [], sum: 0),
+    )
+    let mut i = 1
+
+    while i <= hogs {
+      Hog().spin(i)
+      i += 1
+    }
+
+    sleep(Duration.from_millis(100))
+
+    # One request is due every millisecond. Due times are fixed up front, so a
+    # late send doesn't move the later ones.
+    let first = start.elapsed.to_nanos
+    let mut id = 1
+
+    while id <= requests {
+      let due = first + (id * 1000000)
+      let early = due - start.elapsed.to_nanos
+
+      if early > 0 { sleep(Duration.from_nanos(early)) }
+
+      echo.request(id, due, start.elapsed.to_nanos - due)
+      id += 1
+    }
+
+    match Future.new {
+      case (future, promise) -> {
+        echo.finish(promise)
+        Stdout.new.print(future.get)
+      }
+    }
+  }
+}

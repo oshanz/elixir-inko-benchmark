@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -11,6 +11,9 @@ eval "$(mise env -s bash)"
 : "${SPAWNS:=1000000}" "${SPAWN_RUNS:=5}" "${PROCS:=1000}" "${HOPS:=5000000}" "${RING_RUNS:=5}"
 : "${PIPE_RECORDS:=5000000}" "${PIPE_RUNS:=5}"
 : "${CHURN_LIVE:=1000000}" "${CHURN_ITERS:=200000}" "${CHURN_RUNS:=5}"
+: "${FAIR_HOGS:=100}" "${FAIR_REQUESTS:=10000}" "${FAIR_RUNS:=5}"
+# One request per ms, so the time limit has to grow with the request count.
+: "${FAIR_TIMEOUT:=$(( (FAIR_REQUESTS / 1000) + 50 ))}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
@@ -51,12 +54,13 @@ bench() { # name args...
 
 # Run a command, print its stdout, and write its peak RSS in KiB to file $1.
 timed() { # statsfile cmd...
-  local stats=$1
+  local stats=$1 status=0
   shift
   if [[ $(uname) == Darwin ]]; then
     # BSD time: -l reports "<bytes>  maximum resident set size"
-    /usr/bin/time -l -o "$stats" "$@"
+    /usr/bin/time -l -o "$stats" "$@" || status=$?
     echo $(( $(awk '/maximum resident set size/ {print $1}' "$stats") / 1024 )) > "$stats"
+    return "$status"
   else
     /usr/bin/time -o "$stats" -f '%M' "$@"
   fi
@@ -152,6 +156,29 @@ churn() {
   fi
 }
 
+fairness() {
+  local lang cmd out stats run status
+  echo "language,run,sum,p99_ns,p999_ns,max_ns,late_p999_ns,peak_rss_kb" > results/fairness.csv
+  for lang in elixir inko; do
+    cmd=$("${lang}_cmd" fairness "$FAIR_HOGS" "$FAIR_REQUESTS")
+    for run in $(seq "$FAIR_RUNS"); do
+      stats=$(mktemp)
+      status=0
+      # A starved program can't stop itself, so perl's alarm kills it (macOS has no timeout).
+      out=$(timed "$stats" perl -e 'alarm shift; exec @ARGV' "$FAIR_TIMEOUT" $cmd) || status=$?
+      if (( status == 142 )); then # 128 + SIGALRM
+        echo "$lang,$run,starved,,,,," | tee -a results/fairness.csv
+      elif (( status != 0 )) || [[ ${out%% *} != $(( FAIR_REQUESTS * (FAIR_REQUESTS + 1) / 2 )) ]]; then
+        echo "fairness: $lang failed (status $status, output: $out)" >&2
+        exit 1
+      else
+        echo "$lang,$run,${out// /,},$(<"$stats")" | tee -a results/fairness.csv
+      fi
+      rm "$stats"
+    done
+  done
+}
+
 case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
@@ -160,6 +187,7 @@ case "${1:-all}" in
   largemsg) build; largemsg ;;
   pipeline) build; pipeline ;;
   churn) build; churn ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|all]" >&2; exit 1 ;;
+  fairness) build; fairness ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|all]" >&2; exit 1 ;;
 esac
