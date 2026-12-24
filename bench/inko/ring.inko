@@ -1,0 +1,57 @@
+import std.env
+import std.stdio (Stdout)
+import std.sync (Future, Promise)
+import std.time (Instant)
+
+type async Node {
+  let @id: Int
+  let mut @successor: Option[Node]
+
+  fn async mut link(successor: Node) {
+    @successor = recover Option.Some(successor)
+  }
+
+  fn async token(left: Int, done: uni Promise[Int]) {
+    if left == 0 {
+      done.set(@id)
+      return
+    }
+
+    match @successor {
+      case Some(successor) -> successor.token(left - 1, done)
+      case None -> panic('the ring is not linked')
+    }
+  }
+}
+
+type async Main {
+  fn async main {
+    let procs = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let hops = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+
+    # Each node sends to the one spawned before it; the first links to the last.
+    let first = Node(id: 0, successor: recover Option.None)
+    let mut prev = first
+    let mut i = procs - 1
+
+    while i > 0 {
+      prev = Node(id: i, successor: recover Option.Some(prev))
+      i -= 1
+    }
+
+    first.link(prev)
+
+    let start = Instant.new
+
+    match Future.new {
+      case (future, promise) -> {
+        first.token(hops, promise)
+
+        let id = future.get
+        let ns = start.elapsed.to_nanos
+
+        Stdout.new.print('${id} ${hops * 1000000000 / ns}')
+      }
+    }
+  }
+}

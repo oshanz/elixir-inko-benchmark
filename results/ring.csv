@@ -1,0 +1,11 @@
+language,run,final_node,messages_per_sec,peak_rss_kb
+elixir,1,0,3050280,75112
+elixir,2,0,3050492,74452
+elixir,3,0,3115099,74092
+elixir,4,0,3055387,75712
+elixir,5,0,3023145,74768
+inko,1,0,554284,10952
+inko,2,0,552750,11080
+inko,3,0,554454,10688
+inko,4,0,553888,11144
+inko,5,0,555844,11016

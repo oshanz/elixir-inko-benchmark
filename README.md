@@ -1,17 +1,42 @@
-| # | Case | What to do | Measure |
-|---|---|---|---|
-| 1 | Spawn cost | Start 100k to 1M processes that each reply once | Spawn time, memory per process |
-| 2 | Ring | Pass a token around 1,000 processes millions of times | Messages per second |
-| 3 | Large messages | Send big nested structures between processes | Throughput, peak memory |
-| 4 | Data pipeline | Generate, transform and aggregate records in separate processes | Records per second, memory |
-| 5 | CPU-bound | n-body, spectral-norm, binary-trees, parsing | Run time |
-| 6 | Parallel scaling | Run CPU work on 1, 2, 4 and 8 cores | Speedup per core |
-| 7 | Allocation churn | Allocate and drop many objects under load | p99.9 and max latency |
-| 8 | Memory footprint | Hold 100k processes with real state | Peak and steady memory |
-| 9 | Startup | Run a short command-line program | Wall-clock time |
-| 10 | Fairness | Send small requests while other processes hog the CPU | p99 and p99.9 latency |
-| 11 | Broadcast | Send a 1 MB binary to 10,000 subscribers | Delivery time, memory |
-| 12 | Many connections | Hold many WebSocket or TCP clients | Max connections, latency, memory |
-| 13 | Building output | Assemble large responses from many small strings | Throughput, allocations |
-| 14 | HTTP + JSON | Parse, compute and respond under load | Requests per second, latency |
-| 15 | Fault recovery | Inject failures under load | Throughput during failures |
+| # | Case | What to do | Measure | Elixir | Inko |
+|---|---|---|---|---|---|
+| 1 | Spawn cost | Start 100k to 1M processes that each reply once | Spawn time, memory per process |  |  |
+| 2 | Ring | Pass a token around 1,000 processes millions of times | Messages per second | **about 3.05M msg/s**<br>about 73 MiB | about 0.55M msg/s<br>**about 11 MiB** |
+| 3 | Large messages | Send big nested structures between processes | Throughput, peak memory |  |  |
+| 4 | Data pipeline | Generate, transform and aggregate records in separate processes | Records per second, memory |  |  |
+| 5 | CPU-bound | n-body, spectral-norm, binary-trees, parsing | Run time | n-body: 8.84 s, 67 MiB<br>spectral-norm: 2.73 s, 67 MiB<br>binary-trees: **1.22 s**, 188 MiB<br>parsing: **1.14 s**, 635 MiB | n-body: **0.58 s**, **3.4 MiB**<br>spectral-norm: **0.17 s**, **3.5 MiB**<br>binary-trees: 5.49 s, **75 MiB**<br>parsing: 1.56 s, **46 MiB** |
+| 6 | Parallel scaling | Run CPU work on 1, 2, 4 and 8 cores | Speedup per core |  |  |
+| 7 | Allocation churn | Allocate and drop many objects under load | p99.9 and max latency |  |  |
+| 8 | Memory footprint | Hold 100k processes with real state | Peak and steady memory |  |  |
+| 9 | Startup | Run a short command-line program | Wall-clock time | 144 ms<br>67 MiB | **1.4 ms**<br>**4 MiB** |
+| 10 | Fairness | Send small requests while other processes hog the CPU | p99 and p99.9 latency |  |  |
+| 11 | Broadcast | Send a 1 MB binary to 10,000 subscribers | Delivery time, memory |  |  |
+| 12 | Many connections | Hold many WebSocket or TCP clients | Max connections, latency, memory |  |  |
+| 13 | Building output | Assemble large responses from many small strings | Throughput, allocations |  |  |
+| 14 | HTTP + JSON | Parse, compute and respond under load | Requests per second, latency |  |  |
+| 15 | Fault recovery | Inject failures under load | Throughput during failures |  |  |
+
+## About the results
+
+First run, 2026-12-24, on an AMD Ryzen 5 4600H (6 cores, 12 threads), Linux 6.18. Elixir 1.20.5 (Erlang 29.1.2), Inko 0.22.0. Better values in the table above are in bold, and blank cells are not implemented yet. Each program result is run time or throughput, then peak memory.
+
+Sizes: ring 1,000 processes and 5,000,000 hops; n-body 5,000,000 steps; spectral-norm n = 1,500; binary-trees depth 19; parsing 1,000,000 lines; startup prints one line.
+
+These are preliminary: the CPU governor was `schedutil`, not `performance`, and the machine was not idle. Elixir times include about 0.14 s of BEAM startup.
+
+## Running
+
+Cases 9 (startup), 5 (CPU-bound) and 2 (ring) are implemented. Tool versions are pinned in `mise.toml`.
+
+```sh
+mise install
+./run.sh            # everything
+./run.sh cpu        # or: startup, ring
+NBODY=1000000 ./run.sh cpu
+```
+
+Results are written to `results/`.
+
+- Elixir is compiled ahead of time and run with plain `erl`, without the `elixir` command's boot.
+- Inko 0.22 has no `Float` square root in its standard library, so the Inko programs call C's `sqrt`.
+- Inko evaluates binary operators strictly left to right, so parenthesize mixed expressions.

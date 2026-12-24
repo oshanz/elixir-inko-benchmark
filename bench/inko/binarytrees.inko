@@ -1,0 +1,42 @@
+import std.env
+import std.stdio (Stdout)
+
+type enum Tree {
+  case Node(Tree, Tree)
+  case Leaf
+
+  fn static make(depth: Int) -> Tree {
+    if depth == 0 { return Tree.Leaf }
+
+    Tree.Node(Tree.make(depth - 1), Tree.make(depth - 1))
+  }
+
+  fn check -> Int {
+    match self {
+      case Node(l, r) -> 1 + l.check + r.check
+      case Leaf -> 1
+    }
+  }
+}
+
+type async Main {
+  fn async main {
+    let max = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let long_lived = Tree.make(max)
+    let mut total = 0
+    let mut depth = 4
+
+    while depth <= max {
+      let mut i = 1 << (max - depth + 4)
+
+      while i > 0 {
+        total += Tree.make(depth).check
+        i -= 1
+      }
+
+      depth += 2
+    }
+
+    Stdout.new.print((total + long_lived.check).to_string)
+  }
+}

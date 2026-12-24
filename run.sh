@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Usage: ./run.sh [startup|cpu|ring|all]
+# Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# Put the real tool binaries on PATH: mise shims would add to the startup times.
+eval "$(mise env -s bash)"
+
+: "${NBODY:=5000000}" "${SPECTRAL:=1500}" "${TREES:=19}" "${PARSE:=1000000}"
+: "${PROCS:=1000}" "${HOPS:=5000000}" "${RING_RUNS:=5}"
+
+ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
+mkdir -p build/elixir results
+
+build() {
+  elixirc -o build/elixir bench/elixir/*.ex
+  # inko writes its binaries to build/release/
+  for f in bench/inko/*.inko; do inko build --release "$f"; done
+}
+
+elixir_cmd() { # name args...
+  local module="Elixir.Bench.${1^}"
+  shift
+  echo "erl -noshell -pa $ebin build/elixir -s $module main -extra $*"
+}
+
+inko_cmd() { echo "build/release/$*"; }
+
+compare() { # name args...
+  local e i
+  e=$($(elixir_cmd "$@"))
+  i=$($(inko_cmd "$@"))
+  if [[ $e != "$i" ]]; then
+    echo "$1: outputs differ (elixir: $e, inko: $i)" >&2
+    exit 1
+  fi
+}
+
+bench() { # name args...
+  compare "$@"
+  hyperfine -N --warmup 3 \
+    -n "elixir $1" "$(elixir_cmd "$@")" \
+    -n "inko $1" "$(inko_cmd "$@")" \
+    --export-markdown "results/$1.md" --export-csv "results/$1.csv"
+}
+
+ring() {
+  local lang cmd out stats
+  echo "language,run,final_node,messages_per_sec,peak_rss_kb" > results/ring.csv
+  for lang in elixir inko; do
+    cmd=$("${lang}_cmd" ring "$PROCS" "$HOPS")
+    for run in $(seq "$RING_RUNS"); do
+      stats=$(mktemp)
+      out=$(/usr/bin/time -o "$stats" -f '%M' $cmd)
+      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/ring.csv
+      rm "$stats"
+    done
+  done
+  if [[ $(tail -n +2 results/ring.csv | cut -d, -f3 | sort -u | wc -l) != 1 ]]; then
+    echo "ring: the token stopped on different nodes" >&2
+    exit 1
+  fi
+}
+
+case "${1:-all}" in
+  startup) build; bench startup ;;
+  cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
+  ring) build; ring ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring ;;
+  *) echo "usage: $0 [startup|cpu|ring|all]" >&2; exit 1 ;;
+esac

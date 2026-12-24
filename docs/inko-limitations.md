@@ -1,0 +1,32 @@
+# Inko limitations found
+
+Found while writing the startup, CPU-bound and ring benchmarks with Inko 0.22.0 (2026-12-24).
+
+## Language and standard library
+
+| Limitation | Effect | Workaround |
+|---|---|---|
+| No operator precedence: binary operators run strictly left to right | `a * b + c * d` means `((a * b) + c) * d`. It compiles and gives wrong results: `nbody` got NaN energy and printed 0 | Parenthesize every mixed expression |
+| No square root found for `Float` | `nbody` and `spectralnorm` could not be written with the standard library alone. Based on the `Float` API docs and a compile error, not a full search of the library | Call C's `sqrt` with `import extern 'm'` |
+| `Option[Node]` is not sendable as written, where `Node` is a process type | The compiler rejects storing it in a process field, even `Option.None` | Wrap it: `recover Option.Some(node)` |
+
+## Smaller surprises
+
+These cost a compile cycle each but are not limitations.
+
+- `Array.get` and `get_mut` return a `Result`, while `Int.parse` returns an `Option`.
+- `Option` has no `or_panic`; we used `get`.
+- `next` is a keyword, so it can't name a field or argument.
+- `Float.round` requires a number of decimals.
+
+## Performance
+
+One preliminary run, with sizes and machine details in the [README](../README.md#about-the-results). The causes have not been profiled, so these are observations rather than confirmed limitations of Inko. Our code may be part of the reason.
+
+| Case | Inko compared with Elixir |
+|---|---|
+| Ring, messages per second | about 5.5 times lower |
+| binary-trees, run time | 4.5 times slower |
+| parsing, run time | 1.4 times slower |
+
+Inko was faster on startup, n-body and spectral-norm, and used less peak memory in every case.

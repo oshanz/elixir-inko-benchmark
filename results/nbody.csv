@@ -1,0 +1,3 @@
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+elixir nbody,s,8.8393256108,0.11537317067176156,8.855712801500001,8.637553151,9.022760625,B,69833932.8,732104.0319245468,70092800,67796992,70258688
+inko nbody,s,0.5765985358000001,0.007183290920297975,0.5765664210000001,0.565783534,0.5906702620000001,B,3616768,0,3616768,3616768,3616768

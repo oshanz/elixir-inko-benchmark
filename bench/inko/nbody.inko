@@ -1,0 +1,171 @@
+import std.env
+import std.stdio (Stdout)
+import extern 'm'
+
+fn extern sqrt(value: Float64) -> Float64
+
+let SOLAR = 4.0 * 3.141592653589793 * 3.141592653589793
+
+let YEAR = 365.24
+
+let DT = 0.01
+
+type Body {
+  let mut @x: Float
+  let mut @y: Float
+  let mut @z: Float
+  let mut @vx: Float
+  let mut @vy: Float
+  let mut @vz: Float
+  let @mass: Float
+
+  fn static planet(
+    x: Float,
+    y: Float,
+    z: Float,
+    vx: Float,
+    vy: Float,
+    vz: Float,
+    mass: Float,
+  ) -> Body {
+    Body(x, y, z, vx * YEAR, vy * YEAR, vz * YEAR, mass * SOLAR)
+  }
+}
+
+fn bodies -> Array[Body] {
+  [
+    Body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SOLAR),
+    Body.planet(
+      4.84143144246472090230e+00,
+      -1.16032004402742838991e+00,
+      -1.03622044471123109046e-01,
+      1.66007664274403694446e-03,
+      7.69901118419740425324e-03,
+      -6.90460016972063023101e-05,
+      9.54791938424326608959e-04,
+    ),
+    Body.planet(
+      8.34336671824457987110e+00,
+      4.12479856412430478147e+00,
+      -4.03523417114321381049e-01,
+      -2.76742510726862411077e-03,
+      4.99852801234917238300e-03,
+      2.30417297573763929095e-05,
+      2.85885980666130812415e-04,
+    ),
+    Body.planet(
+      1.28943695621391305769e+01,
+      -1.51111514016986304379e+01,
+      -2.23307578892655734378e-01,
+      2.96460137564761618235e-03,
+      2.37847173959480950905e-03,
+      -2.96589568540237561796e-05,
+      4.36624404335156298000e-05,
+    ),
+    Body.planet(
+      1.53796971148509165061e+01,
+      -2.59193146099879641042e+01,
+      1.79258772950371181309e-01,
+      2.68067772490389322440e-03,
+      1.62824170038242295273e-03,
+      -9.51592254519715870471e-05,
+      5.15138902046611451319e-05,
+    ),
+  ]
+}
+
+fn offset(bodies: mut Array[Body]) {
+  let mut px = 0.0
+  let mut py = 0.0
+  let mut pz = 0.0
+
+  for b in bodies.iter {
+    px += b.vx * b.mass
+    py += b.vy * b.mass
+    pz += b.vz * b.mass
+  }
+
+  let sun = bodies.get_mut(0).or_panic
+
+  sun.vx = 0.0 - px / SOLAR
+  sun.vy = 0.0 - py / SOLAR
+  sun.vz = 0.0 - pz / SOLAR
+}
+
+fn advance(bodies: mut Array[Body]) {
+  let size = bodies.size
+  let mut i = 0
+
+  while i < size {
+    let b = bodies.get_mut(i).or_panic
+    let mut j = i + 1
+
+    while j < size {
+      let o = bodies.get_mut(j).or_panic
+      let dx = b.x - o.x
+      let dy = b.y - o.y
+      let dz = b.z - o.z
+      let d2 = (dx * dx) + (dy * dy) + (dz * dz)
+      let mag = DT / (d2 * (sqrt(d2 as Float64) as Float))
+
+      b.vx -= dx * o.mass * mag
+      b.vy -= dy * o.mass * mag
+      b.vz -= dz * o.mass * mag
+      o.vx += dx * b.mass * mag
+      o.vy += dy * b.mass * mag
+      o.vz += dz * b.mass * mag
+      j += 1
+    }
+
+    i += 1
+  }
+
+  for b in bodies.iter_mut {
+    b.x += DT * b.vx
+    b.y += DT * b.vy
+    b.z += DT * b.vz
+  }
+}
+
+fn energy(bodies: ref Array[Body]) -> Float {
+  let size = bodies.size
+  let mut e = 0.0
+  let mut i = 0
+
+  while i < size {
+    let b = bodies.get(i).or_panic
+
+    e += 0.5 * b.mass * ((b.vx * b.vx) + (b.vy * b.vy) + (b.vz * b.vz))
+
+    let mut j = i + 1
+
+    while j < size {
+      let o = bodies.get(j).or_panic
+      let dx = b.x - o.x
+      let dy = b.y - o.y
+      let dz = b.z - o.z
+
+      e -= b.mass * o.mass / (sqrt(((dx * dx) + (dy * dy) + (dz * dz)) as Float64) as Float)
+      j += 1
+    }
+
+    i += 1
+  }
+
+  e
+}
+
+type async Main {
+  fn async main {
+    let n = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let system = bodies
+
+    offset(system)
+
+    for _ in 0.until(n) {
+      advance(system)
+    }
+
+    Stdout.new.print((energy(system) * 1000000000.0).to_int.to_string)
+  }
+}

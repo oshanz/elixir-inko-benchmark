@@ -1,0 +1,29 @@
+import std.env
+import std.stdio (Stdout)
+import std.string (StringBuffer)
+
+type async Main {
+  fn async main {
+    let n = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let buffer = StringBuffer.new
+
+    for i in 0.until(n) {
+      buffer.push('${i},item${i},${i * 7919 % 10007}\n')
+    }
+
+    let text = buffer.into_string
+    let mut count = 0
+    let mut sum = 0
+
+    for line in text.split('\n') {
+      if line.size == 0 { next }
+
+      let fields = line.split(',').to_array
+
+      sum += Int.parse(fields.get(2).or_panic, base: 10).get
+      count += 1
+    }
+
+    Stdout.new.print('${count} ${sum}')
+  }
+}
