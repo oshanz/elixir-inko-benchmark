@@ -1,0 +1,62 @@
+import std.env
+import std.stdio (Stdout)
+import std.sync (Future, Promise)
+import std.time (Instant)
+
+type async Aggregator {
+  let mut @sum: Int
+
+  fn async mut add(value: Int) {
+    @sum += value
+  }
+
+  # Messages from one sender arrive in order, so this runs after every record.
+  fn async finish(done: uni Promise[Int]) {
+    done.set(@sum)
+  }
+}
+
+type async Transformer {
+  let @target: Aggregator
+
+  fn async transform(id: Int) {
+    @target.add(((id * 31) + 7) % 1009)
+  }
+
+  fn async finish(done: uni Promise[Int]) {
+    @target.finish(done)
+  }
+}
+
+type async Generator {
+  fn async generate(count: Int, target: Transformer, done: uni Promise[Int]) {
+    let mut i = count
+
+    while i > 0 {
+      target.transform(i)
+      i -= 1
+    }
+
+    target.finish(done)
+  }
+}
+
+type async Main {
+  fn async main {
+    let count = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let transformer = Transformer(target: Aggregator(sum: 0))
+
+    match Future.new {
+      case (future, promise) -> {
+        let start = Instant.new
+
+        Generator().generate(count, transformer, promise)
+
+        let sum = future.get
+        let ns = start.elapsed.to_nanos
+
+        Stdout.new.print('${sum} ${count * 1000000000 / ns}')
+      }
+    }
+  }
+}
