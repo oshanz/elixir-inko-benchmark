@@ -20,7 +20,8 @@ build() {
 }
 
 elixir_cmd() { # name args...
-  local module="Elixir.Bench.${1^}"
+  # ${1^} needs bash 4; macOS ships 3.2
+  local module="Elixir.Bench.$(printf %s "${1:0:1}" | tr '[:lower:]' '[:upper:]')${1:1}"
   shift
   echo "erl -noshell -pa $ebin build/elixir -s $module main -extra $*"
 }
@@ -45,6 +46,19 @@ bench() { # name args...
     --export-markdown "results/$1.md" --export-csv "results/$1.csv"
 }
 
+# Run a command, print its stdout, and write its peak RSS in KiB to file $1.
+timed() { # statsfile cmd...
+  local stats=$1
+  shift
+  if [[ $(uname) == Darwin ]]; then
+    # BSD time: -l reports "<bytes>  maximum resident set size"
+    /usr/bin/time -l -o "$stats" "$@"
+    echo $(( $(awk '/maximum resident set size/ {print $1}' "$stats") / 1024 )) > "$stats"
+  else
+    /usr/bin/time -o "$stats" -f '%M' "$@"
+  fi
+}
+
 ring() {
   local lang cmd out stats
   echo "language,run,final_node,messages_per_sec,peak_rss_kb" > results/ring.csv
@@ -52,12 +66,12 @@ ring() {
     cmd=$("${lang}_cmd" ring "$PROCS" "$HOPS")
     for run in $(seq "$RING_RUNS"); do
       stats=$(mktemp)
-      out=$(/usr/bin/time -o "$stats" -f '%M' $cmd)
+      out=$(timed "$stats" $cmd)
       echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/ring.csv
       rm "$stats"
     done
   done
-  if [[ $(tail -n +2 results/ring.csv | cut -d, -f3 | sort -u | wc -l) != 1 ]]; then
+  if (( $(tail -n +2 results/ring.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
     echo "ring: the token stopped on different nodes" >&2
     exit 1
   fi
