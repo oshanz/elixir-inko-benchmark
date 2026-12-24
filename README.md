@@ -2,7 +2,7 @@
 |---|---|---|---|---|---|---|
 | 1 | Spawn cost | Start 100k to 1M processes that each reply once | Spawn time, memory per process | **about 1.13M spawns/s**<br>about 291 MiB | about 1.05M spawns/s<br>**about 57 MiB** | Elixir 1.08x faster; Inko 5.1x less memory |
 | 2 | Ring | Pass a token around 1,000 processes millions of times | Messages per second | **about 3.05M msg/s**<br>about 73 MiB | about 0.55M msg/s<br>**about 11 MiB** | Elixir 5.5x faster; Inko 6.6x less memory |
-| 3 | Large messages | Send big nested structures between processes | Throughput, peak memory |  |  |  |
+| 3 | Large messages | Send big nested structures between processes | Throughput, peak memory | about 127 msg/s<br>about 702 MiB | **about 78.5k msg/s**<br>**about 15 MiB** | Inko 618x faster, 47x less memory |
 | 4 | Data pipeline | Generate, transform and aggregate records in separate processes | Records per second, memory |  |  |  |
 | 5 | CPU-bound | n-body, spectral-norm, binary-trees, parsing | Run time | n-body: 8.84 s, 67 MiB<br>spectral-norm: 2.73 s, 67 MiB<br>binary-trees: **1.22 s**, 188 MiB<br>parsing: **1.14 s**, 635 MiB | n-body: **0.58 s**, **3.4 MiB**<br>spectral-norm: **0.17 s**, **3.5 MiB**<br>binary-trees: 5.49 s, **75 MiB**<br>parsing: 1.56 s, **46 MiB** | n-body: Inko 15x faster, 20x less memory<br>spectral-norm: Inko 16x faster, 19x less memory<br>binary-trees: Elixir 4.5x faster, Inko 2.5x less memory<br>parsing: Elixir 1.4x faster, Inko 14x less memory |
 | 6 | Parallel scaling | Run CPU work on 1, 2, 4 and 8 cores | Speedup per core |  |  |  |
@@ -20,25 +20,26 @@
 
 First run, 2026-12-24, on an AMD Ryzen 5 4600H (6 cores, 12 threads), Linux 6.18. Elixir 1.20.5 (Erlang 29.1.2), Inko 0.22.0. Better values in the table above are in bold, and blank cells are not implemented yet. Each program result is run time or throughput, then peak memory.
 
-Sizes: spawn 1,000,000 processes; ring 1,000 processes and 5,000,000 hops; n-body 5,000,000 steps; spectral-norm n = 1,500; binary-trees depth 19; parsing 1,000,000 lines; startup prints one line.
+Sizes: large messages 1,000 x 1,000 nested integers passed back and forth between two processes for 200 hops; spawn 1,000,000 processes; ring 1,000 processes and 5,000,000 hops; n-body 5,000,000 steps; spectral-norm n = 1,500; binary-trees depth 19; parsing 1,000,000 lines; startup prints one line.
 
-The spawn row was measured later, on macOS, so it isn't directly comparable with the Linux numbers. It is the mean of 5 runs; memory is peak RSS of the whole process, and each process replies once and exits.
+The spawn and large-messages rows were measured later, on macOS, so it isn't directly comparable with the Linux numbers. It is the mean of 5 runs; memory is peak RSS of the whole process, and each process replies once and exits.
 
 These are preliminary: the CPU governor was `schedutil`, not `performance`, and the machine was not idle. Elixir times include about 0.14 s of BEAM startup.
 
 ## Running
 
-Cases 9 (startup), 5 (CPU-bound), 2 (ring) and 1 (spawn) are implemented. Tool versions are pinned in `mise.toml`.
+Cases 9 (startup), 5 (CPU-bound), 3 (large messages), 2 (ring) and 1 (spawn) are implemented. Tool versions are pinned in `mise.toml`.
 
 ```sh
 mise install
 ./run.sh            # everything
-./run.sh cpu        # or: startup, ring, spawn
+./run.sh cpu        # or: startup, ring, spawn, largemsg
 NBODY=1000000 ./run.sh cpu
 ```
 
 Results are written to `results/`.
 
+- Large messages: Erlang copies the structure on every send, while Inko moves a `uni` value without copying, so this case mostly shows that difference.
 - Elixir is compiled ahead of time and run with plain `erl`, without the `elixir` command's boot.
 - Inko 0.22 has no `Float` square root in its standard library, so the Inko programs call C's `sqrt`.
 - Inko evaluates binary operators strictly left to right, so parenthesize mixed expressions.

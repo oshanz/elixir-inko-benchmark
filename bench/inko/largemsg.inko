@@ -1,0 +1,66 @@
+import std.env
+import std.stdio (Stdout)
+import std.sync (Future, Promise)
+import std.time (Instant)
+
+# Two of these pass the structure back and forth. Inko moves a `uni` value
+# instead of copying it.
+type async Peer {
+  fn async bounce(
+    data: uni Array[Array[Int]],
+    left: Int,
+    other: Peer,
+    done: uni Promise[Int],
+  ) {
+    if left == 0 {
+      let sum = (recover data).iter.reduce(0, fn (acc, row) { row.iter.reduce(acc, fn (a, n) { a + n }) })
+
+      done.set(sum)
+      return
+    }
+
+    other.bounce(data, left - 1, self, done)
+  }
+}
+
+type async Main {
+  fn async main {
+    let rows = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let cols = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+    let hops = Int.parse(env.arguments.get(2).or_panic, base: 10).get
+    let data = recover {
+      let outer = []
+      let mut r = 1
+
+      while r <= rows {
+        let inner = []
+        let mut c = 1
+
+        while c <= cols {
+          inner.push(r * c)
+          c += 1
+        }
+
+        outer.push(inner)
+        r += 1
+      }
+
+      outer
+    }
+
+    let a = Peer()
+    let b = Peer()
+    let start = Instant.new
+
+    match Future.new {
+      case (future, promise) -> {
+        a.bounce(data, hops, b, promise)
+
+        let sum = future.get
+        let ns = start.elapsed.to_nanos
+
+        Stdout.new.print('${sum} ${hops * 1000000000 / ns}')
+      }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -9,6 +9,7 @@ eval "$(mise env -s bash)"
 
 : "${NBODY:=5000000}" "${SPECTRAL:=1500}" "${TREES:=19}" "${PARSE:=1000000}"
 : "${SPAWNS:=1000000}" "${SPAWN_RUNS:=5}" "${PROCS:=1000}" "${HOPS:=5000000}" "${RING_RUNS:=5}"
+: "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
 mkdir -p build/elixir results
@@ -95,11 +96,30 @@ ring() {
   fi
 }
 
+largemsg() {
+  local lang cmd out stats run
+  echo "language,run,sum,messages_per_sec,peak_rss_kb" > results/largemsg.csv
+  for lang in elixir inko; do
+    cmd=$("${lang}_cmd" largemsg "$MSG_ROWS" "$MSG_COLS" "$MSG_HOPS")
+    for run in $(seq "$MSG_RUNS"); do
+      stats=$(mktemp)
+      out=$(timed "$stats" $cmd)
+      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/largemsg.csv
+      rm "$stats"
+    done
+  done
+  if (( $(tail -n +2 results/largemsg.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+    echo "largemsg: the checksums differ" >&2
+    exit 1
+  fi
+}
+
 case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
   ring) build; ring ;;
   spawn) build; spawn ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|all]" >&2; exit 1 ;;
+  largemsg) build; largemsg ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|all]" >&2; exit 1 ;;
 esac
