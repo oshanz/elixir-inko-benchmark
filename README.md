@@ -1,3 +1,7 @@
+# Elixir vs. Inko benchmarks
+
+The same programs written in both languages, compared on speed, latency and memory. Better values are in **bold**. Each case name links to its details.
+
 | # | Case | What to do | Measure | Elixir | Inko | Result | Tested on |
 |---|---|---|---|---|---|---|---|
 | 1 | [Spawn cost](docs/spawn-cost.md) | Start 100k to 1M processes that each reply once | Spawn time, memory per process | **about 1.13M spawns/s**<br>about 291 MiB | about 1.05M spawns/s<br>**about 57 MiB** | Elixir 1.08x faster; Inko 5.1x less memory | [Mac](results/darwin-unrecorded/) |
@@ -24,6 +28,8 @@
 | Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 |
 | macOS | not recorded | not recorded | macOS |
 
+
+### Tool versions
 
 | Tool | Version |
 |---|---|
