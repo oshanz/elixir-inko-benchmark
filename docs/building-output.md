@@ -1,5 +1,7 @@
 # Building output (case 13): assembling large responses
 
+Raw results: [output.csv](../results/linux-amd-ryzen-5-4600h-31gb/output.csv) (Linux, Ryzen 5 4600H).
+
 Measured on 2026-12-25 on Linux 6.18 (Ryzen 5 4600H): one process builds 500 HTML tables of 10,000 rows each (about 580 KB per response) and writes them to `/dev/null`, mean of 5 runs, timed inside the program (no runtime startup). The CPU governor was `schedutil` and the machine was not idle.
 
 | | Elixir | Inko |

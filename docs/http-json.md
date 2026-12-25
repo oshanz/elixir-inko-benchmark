@@ -1,5 +1,7 @@
 # HTTP + JSON (case 14): a small JSON API under load
 
+Raw results: [http.csv](../results/linux-amd-ryzen-5-4600h-31gb/http.csv) (Linux, Ryzen 5 4600H).
+
 Measured on 2026-12-25 on Linux 6.18 (Ryzen 5 4600H, 12 threads). Each server takes `POST /orders` with an order of 20 items, parses the JSON, totals the items and replies with a JSON summary. [`oha`](https://github.com/hatoo/oha) 1.17.0 on the same machine sends the requests over keep-alive connections. Each figure is the mean of 5 runs of 10 s. The CPU governor was `schedutil` and the machine was not idle.
 
 - **Elixir:** [Bandit](https://github.com/mtrudel/bandit) 1.16.0 with a plain Plug and the built-in `JSON`.

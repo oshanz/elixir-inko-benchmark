@@ -1,5 +1,7 @@
 # Memory footprint (case 8): why Inko is higher
 
+Raw results: [memory.csv](../results/linux-amd-ryzen-5-4600h-31gb/memory.csv) (Linux, Ryzen 5 4600H).
+
 Measured on 2026-12-25 on Linux 6.18 (Ryzen 5 4600H) with Inko 0.22.0 and 100,000 idle processes holding no state. The breakdown is from one run of `build/release/memory 100000 0`, reading `/proc/<pid>/smaps` after it printed `ready`.
 
 | Memory | Resident |

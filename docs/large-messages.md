@@ -1,5 +1,7 @@
 # Large messages (case 3)
 
+Raw results: [largemsg.csv](../results/darwin-unrecorded/largemsg.csv) (macOS).
+
 Measured on macOS, so not directly comparable with the Linux rows. Mean of 5 runs; memory is peak RSS of the whole process.
 
 1,000 x 1,000 nested integers passed back and forth between two processes for 200 hops.

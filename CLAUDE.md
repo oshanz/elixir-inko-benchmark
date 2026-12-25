@@ -53,4 +53,4 @@ A new case needs the two sources, its size variables, a function or `bench` call
 
 ## Reporting results
 
-The README table, the per-case pages in `docs/` and the performance section of `docs/inko-limitations.md` are updated by hand from `results/`. Rows were measured on different machines (Linux and macOS), so say where new numbers came from and don't compare across them. The README's "Tested on" column links every machine folder that has results for that case, separated by `<br>`, with the machine behind the row's figures first.
+The README table, the per-case pages in `docs/` and the performance section of `docs/inko-limitations.md` are updated by hand from `results/`. Rows were measured on different machines (Linux and macOS), so say where new numbers came from and don't compare across them.

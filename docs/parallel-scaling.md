@@ -1,5 +1,7 @@
 # Parallel scaling (case 6): speedup by core count
 
+Raw results: [scaling.csv](../results/linux-amd-ryzen-5-4600h-31gb/scaling.csv) (Linux, Ryzen 5 4600H).
+
 Measured on 2026-12-25 on Linux 6.18 (Ryzen 5 4600H): 64 processes of 40,000,000 integer steps each, mean of 5 runs, timed inside the program (no runtime startup). Memory is on 8 threads.
 
 | Cores | Elixir time | Elixir speedup | Elixir per core | Inko time | Inko speedup | Inko per core |

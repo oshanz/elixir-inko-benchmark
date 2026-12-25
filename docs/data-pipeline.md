@@ -1,5 +1,7 @@
 # Data pipeline (case 4)
 
+Raw results: [pipeline.csv](../results/darwin-unrecorded/pipeline.csv) (macOS).
+
 Measured on macOS, so not directly comparable with the Linux rows. Mean of 5 runs; memory is peak RSS of the whole process.
 
 5,000,000 records through three processes.

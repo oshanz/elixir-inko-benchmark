@@ -1,5 +1,7 @@
 # Many connections (case 12): holding idle WebSocket clients
 
+Raw results: [connections.csv](../results/linux-amd-ryzen-5-4600h-31gb/connections.csv) (Linux, Ryzen 5 4600H).
+
 Measured on 2026-12-25 on Linux 6.18 (Ryzen 5 4600H, 12 threads). Each server echoes WebSocket text messages. One load client, written in Elixir and used against both, opens 1,000, 10,000 or 100,000 connections, leaves them idle for 20 s, then sends 1,000 messages a second for 10 s, spread over the connections. Each figure is the mean of 5 runs. The CPU governor was `schedutil` and the machine was not idle.
 
 - **Elixir:** [Bandit](https://github.com/mtrudel/bandit) 1.16.0 upgrading to WebSocket.
