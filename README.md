@@ -18,14 +18,12 @@
 
 ## About the results
 
-Better values in the table above are in bold. Each program result is run time or throughput, then peak memory. Each case name links to a page about that case.
 
-| Machine | CPU | Memory | OS | Cases |
-|---|---|---|---|---|
-| Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 | 2, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 |
-| macOS | not recorded | not recorded | macOS | 1, 3, 4, 7 |
+| Machine | CPU | Memory | OS |
+|---|---|---|---|
+| Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 |
+| macOS | not recorded | not recorded | macOS |
 
-Don't compare results across the two machines. "Tested on" links every machine that has results for the row. The figures in the row come from the first one listed.
 
 | Tool | Version |
 |---|---|
@@ -37,11 +35,7 @@ Don't compare results across the two machines. "Tested on" links every machine t
 | oha | 1.17.0 |
 | jq | 1.8.2 |
 
-These are preliminary: on the Linux machine the CPU governor was `schedutil`, not `performance`, and the machine was not idle. Elixir times include about 0.14 s of BEAM startup.
-
 ## Running
-
-Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring), 1 (spawn), 6 (parallel scaling), 10 (fairness), 8 (memory footprint), 11 (broadcast), 12 (many connections), 13 (building output), 14 (HTTP + JSON) and 15 (fault recovery) are implemented. Tool versions are pinned in `mise.toml`.
 
 ```sh
 mise install
@@ -52,7 +46,4 @@ NBODY=1000000 ./run.sh cpu
 
 Results are written to a folder per machine, named from its OS, CPU and memory, such as `results/linux-amd-ryzen-5-4600h-31gb/`. Set `RESULTS` to use another folder.
 
-- Elixir is compiled ahead of time and run with plain `erl`, without the `elixir` command's boot.
-- Inko 0.22 has no `Float` square root in its standard library, so the Inko programs call C's `sqrt`.
-- Inko evaluates binary operators strictly left to right, so parenthesize mixed expressions.
-- More in [Inko limitations](docs/inko-limitations.md).
+See the [Inko limitations](docs/inko-limitations.md) encountered along the way.
