@@ -1,0 +1,47 @@
+import std.env
+import std.stdio (Stdout)
+import std.sync (Future, Promise)
+import std.time (Instant)
+
+type async Worker {
+  # Pure integer work: no allocation or messaging until the reply. x stays
+  # within 32 bits.
+  fn async run(seed: Int, iterations: Int, done: uni Promise[Int]) {
+    let mut x = seed
+    let mut i = 0
+
+    while i < iterations {
+      x = ((x * 31) + 7) % 4294967296
+      i += 1
+    }
+
+    done.set(x)
+  }
+}
+
+type async Main {
+  fn async main {
+    let tasks = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let iterations = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+    let futures = []
+    let start = Instant.new
+    let mut id = 1
+
+    while id <= tasks {
+      match Future.new {
+        case (future, promise) -> {
+          futures.push(future)
+          Worker().run(id, iterations, promise)
+        }
+      }
+
+      id += 1
+    }
+
+    let mut sum = 0
+
+    for f in futures.into_iter { sum += f.get }
+
+    Stdout.new.print('${sum} ${start.elapsed.to_nanos}')
+  }
+}

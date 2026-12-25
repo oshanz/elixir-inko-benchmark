@@ -31,5 +31,6 @@ One preliminary run, with sizes and machine details in the [README](../README.md
 | binary-trees, run time | 4.5 times slower |
 | parsing, run time | 1.4 times slower |
 | fairness, 100 hogs | no result within 60 s |
+| parallel scaling, speedup on 8 threads | 5.1x against 6.0x (run time was still 3.4 times lower) |
 
-Inko was faster on startup, n-body and spectral-norm, and used less peak memory in every case that finished.
+Inko was faster on startup, n-body, spectral-norm and parallel scaling, and used less peak memory in every case that finished.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -14,6 +14,7 @@ eval "$(mise env -s bash)"
 : "${FAIR_HOGS:=100}" "${FAIR_REQUESTS:=10000}" "${FAIR_RUNS:=5}"
 # One request per ms, so the time limit has to grow with the request count.
 : "${FAIR_TIMEOUT:=$(( (FAIR_REQUESTS / 1000) + 50 ))}"
+: "${SCALE_TASKS:=64}" "${SCALE_ITERS:=40000000}" "${SCALE_CORES:=1 2 4 8}" "${SCALE_RUNS:=5}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
@@ -179,6 +180,33 @@ fairness() {
   done
 }
 
+# Cores are limited through each runtime's scheduler thread count, not by
+# pinning CPUs, which macOS can't do.
+scaling() {
+  local lang cmd out stats run cores
+  echo "language,cores,run,sum,ns,peak_rss_kb" > results/scaling.csv
+  for lang in elixir inko; do
+    for cores in $SCALE_CORES; do
+      cmd=$("${lang}_cmd" scaling "$SCALE_TASKS" "$SCALE_ITERS")
+      if [[ $lang == elixir ]]; then
+        cmd="erl +S $cores:$cores ${cmd#erl }"
+      else
+        cmd="env INKO_PROCESS_THREADS=$cores $cmd"
+      fi
+      for run in $(seq "$SCALE_RUNS"); do
+        stats=$(mktemp)
+        out=$(timed "$stats" $cmd)
+        echo "$lang,$cores,$run,${out/ /,},$(<"$stats")" | tee -a results/scaling.csv
+        rm "$stats"
+      done
+    done
+  done
+  if (( $(tail -n +2 results/scaling.csv | cut -d, -f4 | sort -u | wc -l) != 1 )); then
+    echo "scaling: the sums differ" >&2
+    exit 1
+  fi
+}
+
 case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
@@ -188,6 +216,7 @@ case "${1:-all}" in
   pipeline) build; pipeline ;;
   churn) build; churn ;;
   fairness) build; fairness ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|all]" >&2; exit 1 ;;
+  scaling) build; scaling ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|all]" >&2; exit 1 ;;
 esac
