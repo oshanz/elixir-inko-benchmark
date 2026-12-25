@@ -1,6 +1,6 @@
 # Data pipeline (case 4)
 
-Raw results: [pipeline.csv](../results/darwin-unrecorded/pipeline.csv) (macOS).
+Raw results: [pipeline.csv](../results/darwin-apple-m1-8gb/pipeline.csv) (macOS, Apple M1).
 
 Measured on macOS, so not directly comparable with the Linux rows. Mean of 5 runs; memory is peak RSS of the whole process.
 

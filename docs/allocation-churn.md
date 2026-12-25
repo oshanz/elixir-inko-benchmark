@@ -1,6 +1,6 @@
 # Allocation churn (case 7)
 
-Raw results: [churn.csv](../results/darwin-unrecorded/churn.csv) (macOS).
+Raw results: [churn.csv](../results/darwin-apple-m1-8gb/churn.csv) (macOS, Apple M1).
 
 Measured on macOS, so not directly comparable with the Linux rows. Mean of 5 runs; memory is peak RSS of the whole process.
 

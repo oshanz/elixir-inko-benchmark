@@ -1,6 +1,6 @@
 # Large messages (case 3)
 
-Raw results: [largemsg.csv](../results/darwin-unrecorded/largemsg.csv) (macOS).
+Raw results: [largemsg.csv](../results/darwin-apple-m1-8gb/largemsg.csv) (macOS, Apple M1).
 
 Measured on macOS, so not directly comparable with the Linux rows. Mean of 5 runs; memory is peak RSS of the whole process.
 
