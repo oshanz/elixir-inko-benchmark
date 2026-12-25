@@ -1,0 +1,66 @@
+import std.env
+import std.json (Json)
+import std.net.http (Method)
+import std.net.http.server (Handle, Request, Response, Server)
+import std.net.ip (IpAddress)
+
+# Returns the reply body, or `None` if the order has the wrong shape. Request
+# data must never cause a panic, as that ends the whole program.
+fn total(order: ref Json) -> Option[String] {
+  let id = try order.query.key('id').as_int
+  let items = try order.query.key('items').as_array
+  let mut quantity = 0
+  let mut total = 0
+
+  for item in items.iter {
+    let q = try item.query.key('quantity').as_int
+    let p = try item.query.key('price').as_int
+
+    quantity += q
+    total += (q * p)
+  }
+
+  Option.Some(
+    Json
+      .object
+      .int('id', id)
+      .int('items', items.size)
+      .int('quantity', quantity)
+      .int('total', total)
+      .into_string,
+  )
+}
+
+type App {}
+
+impl Handle for App {
+  fn pub mut handle(request: mut Request) -> Response {
+    if request.uri.path.to_string != '/orders' { return Response.not_found }
+
+    match request.method {
+      case Post -> {}
+      case _ -> return Response.not_found
+    }
+
+    match Json.parse(request.body) {
+      case Ok(order) -> {
+        match total(order) {
+          case Some(reply) -> Response.new.json(reply)
+          case _ -> Response.bad_request
+        }
+      }
+      case _ -> Response.bad_request
+    }
+  }
+}
+
+type async Main {
+  fn async main {
+    let port = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+
+    Server
+      .new(fn { recover App() })
+      .start_ip(IpAddress.v4(127, 0, 0, 1), port)
+      .or_panic_with('cannot start the server')
+  }
+}

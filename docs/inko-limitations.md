@@ -18,6 +18,7 @@ Found while writing the benchmarks with Inko 0.22.0 (from 2026-12-24).
 
 These cost a compile cycle each but are not limitations.
 
+- `std.json` writes a space after each `:` and `,` even in its compact form (`Generator.new(0)`), although its doc comments show none. There is no option to turn this off.
 - `Array.get` and `get_mut` return a `Result`, while `Int.parse` returns an `Option`.
 - `Option` has no `or_panic`; we used `get`.
 - `or_panic` takes no message; `or_panic_with` does.
@@ -36,6 +37,7 @@ One preliminary run, with sizes and machine details on the per-case pages linked
 | binary-trees, run time | 4.5 times slower |
 | parsing, run time | 1.4 times slower |
 | building output, responses per second | about 1.1 times lower (peak memory was 19 times lower) |
+| HTTP + JSON, requests per second | about the same: 1.1 times lower on 8 connections, 1.07 times higher on 256 |
 | fairness, 100 hogs | no result within 60 s |
 | memory footprint, 100,000 live processes | 2.4 times more memory |
 | fault recovery, requests per second | 2.7 times lower at 10% failures, 3.1 times lower with none |

@@ -9,7 +9,7 @@ Elixir vs. Inko benchmarks: the same programs written in both languages. The REA
 ```sh
 mise install                       # tool versions are pinned in mise.toml
 ./run.sh                           # build and run everything
-./run.sh cpu                       # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output
+./run.sh cpu                       # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, http
 NBODY=1000000 ./run.sh cpu         # size/run-count variables are listed at the top of run.sh
 ```
 
@@ -34,10 +34,11 @@ Each case is a pair, `bench/elixir/<name>.ex` and `bench/inko/<name>.inko`. `run
 - The Elixir module is `Bench.<Name>`, with only the first letter capitalised. `main/0` reads `:init.get_plain_arguments()` and ends with `:erlang.halt()`, because it runs under plain `erl`, not `elixir`.
 - Inko programs take the same positional arguments through `env.arguments`.
 
-There are two ways to measure:
+There are three ways to measure:
 
 - **hyperfine** (`bench`: startup and the CPU-bound programs): both outputs must be identical, so print only the deterministic answer. Writes `results/<name>.{csv,md}`.
 - **Self-timed** (one shell function per case: ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output): the program prints `<check> <metric...>`, space-separated, and times its own work. The function adds peak RSS via `timed` and fails if `<check>` differs between any runs (in `faults`, between runs at the same failure rate). Writes `results/<name>.csv` with its own header. `memory` differs: it prints `ready`, idles while `run.sh` reads its RSS with `ps`, then prints only the check.
+- **External load** (`http`): the program is a server that runs until killed. `run.sh` drives it with `oha`, converts the report with `jq`, and compares one reply body with spaces removed. Bandit is declared in `bench/http_deps/` and built by `build_http`, only for `http` and `all`.
 
 A new case needs the two sources, its size variables, a function or `bench` call, entries in both the `case` statement (including `all`) and the usage comment and message, a README row and a `docs/<case>.md` page linked from it.
 

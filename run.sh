@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -18,22 +18,47 @@ eval "$(mise env -s bash)"
 : "${MEM_PROCS:=100000}" "${MEM_INTS:=100}" "${MEM_RUNS:=5}"
 : "${FAULT_WORKERS:=100}" "${FAULT_REQUESTS:=1000000}" "${FAULT_EVERY:=0 1000 100 10}" "${FAULT_RUNS:=5}"
 : "${RESP_ROWS:=10000}" "${RESPONSES:=500}" "${RESP_RUNS:=5}"
+: "${HTTP_CONNS:=8 64 256}" "${HTTP_SECS:=10}" "${HTTP_RUNS:=5}" "${HTTP_PORT:=8000}"
+: "${HTTP_RATE:=17000}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
 mkdir -p build/elixir results
 
 build() {
-  elixirc -o build/elixir bench/elixir/*.ex
+  # http.ex needs Bandit, so only build_http compiles it.
+  local sources=() f
+  for f in bench/elixir/*.ex; do
+    [[ $f == */http.ex ]] || sources+=("$f")
+  done
+  elixirc -o build/elixir "${sources[@]}"
   # inko writes its binaries to build/release/
   for f in bench/inko/*.inko; do inko build --release "$f"; done
+}
+
+# Fetch and build Bandit, then the server that uses it.
+build_http() {
+  (
+    export MIX_ENV=prod MIX_BUILD_ROOT="$PWD/build/mix/_build"
+    cd bench/http_deps
+    mix local.hex --if-missing --force
+    mix local.rebar --if-missing --force
+    mix deps.get
+    mix deps.compile
+  )
+  elixirc -pa 'build/mix/_build/prod/lib/*/ebin' -o build/elixir bench/elixir/http.ex
 }
 
 elixir_cmd() { # name args...
   # ${1^} needs bash 4; macOS ships 3.2
   local module="Elixir.Bench.$(printf %s "${1:0:1}" | tr '[:lower:]' '[:upper:]')${1:1}"
+  local paths="$ebin build/elixir"
+  if [[ $1 == http ]]; then
+    local lib; lib=$(dirname "$(dirname "$ebin")")
+    paths="$paths $lib/logger/ebin $lib/eex/ebin $(echo build/mix/_build/prod/lib/*/ebin)"
+  fi
   shift
-  echo "erl -noshell -pa $ebin build/elixir -s $module main -extra $*"
+  echo "erl -noshell -pa $paths -s $module main -extra $*"
 }
 
 inko_cmd() { echo "build/release/$*"; }
@@ -284,6 +309,91 @@ output() {
   fi
 }
 
+# The server is under test and oha, on the same machine, is the load. "max"
+# sends as fast as it can; "rate" sends HTTP_RATE requests per second and counts
+# a late request from the time it was due.
+HTTP_REPLY='{"id":1,"items":20,"quantity":60,"total":21750}'
+
+load() { # seconds connections oha-args...
+  local secs=$1 conns=$2
+  shift 2
+  oha --no-tui --output-format json -z "${secs}s" -w -t 5s -c "$conns" -m POST \
+    -T application/json -D bench/http_deps/request.json "$@" "http://127.0.0.1:$HTTP_PORT/orders"
+}
+
+# Kills the running server, if any. Its pid is in the directory http_dir.
+http_stop() {
+  if [[ -s ${http_dir:-}/pid ]]; then
+    kill "$(<"$http_dir/pid")" 2>/dev/null || true
+    rm "$http_dir/pid"
+  fi
+}
+
+http_reply() {
+  curl -s -m 5 -H 'content-type: application/json' -d @bench/http_deps/request.json \
+    "http://127.0.0.1:$HTTP_PORT/orders"
+}
+
+http() {
+  local lang cmd conns run mode job reply row status i args
+  # 256 connections need more open files than macOS allows by default.
+  if [[ $(ulimit -n) != unlimited ]] && (( $(ulimit -n) < 4096 )); then
+    ulimit -n 4096 || { echo "http: cannot raise the open file limit to 4096" >&2; exit 1; }
+  fi
+  trap http_stop EXIT
+  trap 'exit 130' INT TERM
+  echo "language,connections,run,mode,requests_per_sec,p50_ms,p99_ms,p999_ms,failed,peak_rss_kb" > results/http.csv
+  for lang in elixir inko; do
+    cmd=$("${lang}_cmd" http "$HTTP_PORT")
+    for conns in $HTTP_CONNS; do
+      for run in $(seq "$HTTP_RUNS"); do
+        for mode in max rate; do
+          status=0
+          curl -s -o /dev/null -m 5 "http://127.0.0.1:$HTTP_PORT/" || status=$?
+          if (( status != 7 )); then # 7: connection refused
+            echo "http: something is already listening on port $HTTP_PORT" >&2
+            exit 1
+          fi
+          http_dir=$(mktemp -d)
+          # sh records its pid and then becomes the server.
+          timed "$http_dir/peak" sh -c 'echo $$ > "$0"; exec "$@"' "$http_dir/pid" $cmd > "$http_dir/out" 2>&1 &
+          job=$!
+          reply=
+          for i in $(seq 100); do
+            reply=$(http_reply) && break
+            kill -0 "$job" 2>/dev/null || break
+            sleep 0.1
+          done
+          # Inko's JSON has a space after each ':' and ','.
+          if [[ ${reply// /} != "$HTTP_REPLY" ]]; then
+            echo "http: $lang replied '$reply'" >&2
+            cat "$http_dir/out" >&2
+            exit 1
+          fi
+          load 2 "$conns" > /dev/null
+          args=()
+          if [[ $mode == rate ]]; then args=(-q "$HTTP_RATE" --latency-correction); fi
+          # bash 3.2 treats an empty array as unset.
+          row=$(load "$HTTP_SECS" "$conns" ${args[@]+"${args[@]}"} | jq -r '
+            def ms: if . == null then "" else . * 1000000 | round / 1000 end;
+            (.statusCodeDistribution["200"] // 0) as $ok
+            | ([.errorDistribution[]] | add // 0) as $errors
+            | ([.statusCodeDistribution[]] | add // 0) as $replies
+            | [($ok / .summary.total | round),
+               (.latencyPercentiles | (.p50 | ms), (.p99 | ms), (."p99.9" | ms)),
+               $errors + $replies - $ok]
+            | join(",")')
+          http_stop
+          wait "$job" || true # it was killed
+          # GNU time adds a line about the signal before the number.
+          echo "$lang,$conns,$run,$mode,$row,$(tail -n 1 "$http_dir/peak")" | tee -a results/http.csv
+          rm -r "$http_dir"
+        done
+      done
+    done
+  done
+}
+
 case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
@@ -297,6 +407,7 @@ case "${1:-all}" in
   memory) build; memory ;;
   faults) build; faults ;;
   output) build; output ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|all]" >&2; exit 1 ;;
+  http) build; build_http; http ;;
+  all) build; build_http; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|all]" >&2; exit 1 ;;
 esac
