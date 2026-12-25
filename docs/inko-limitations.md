@@ -26,6 +26,7 @@ These cost a compile cycle each but are not limitations.
 - `Result[Int, String]` can't be sent to another process as written; `uni Result[Int, String]` with `recover` can.
 - A `Channel` can only be given to another process as `recover chan.clone`.
 - `Channel.receive` is a round trip to the channel's own process. Collecting 10,000 replies one `receive` at a time made `broadcast` about 6 times slower than counting them in a collector process when receiving in `Main`, and about 3 times slower from an ordinary process.
+- Each process keeps at least two pages of its stack mapping in memory, so memory per process follows the page size. With macOS's 16 KB pages that is 32 KB: `broadcast` with 10,000 subscribers peaked at about 325 MiB, against 85 MiB on Linux. Details in [Broadcast](broadcast.md).
 - `next` is a keyword, so it can't name a field or argument.
 - `Float.round` requires a number of decimals.
 
@@ -41,7 +42,7 @@ One preliminary run, with sizes and machine details on the per-case pages linked
 | building output, responses per second | about 1.1 times lower (peak memory was 19 times lower) |
 | HTTP + JSON, requests per second | about the same: 1.1 times lower on 8 connections, 1.07 times higher on 256 |
 | many connections, memory and p99 latency | about the same p99; 1.1 times less memory at 100,000 connections |
-| broadcast, 10,000 subscribers | about 2 times slower (peak memory was 1.8 to 2.6 times lower) |
+| broadcast, 10,000 subscribers | about 2 times slower (on Linux, peak memory was 1.8 to 2.6 times lower; on macOS it was about 2 times higher) |
 | fairness, 100 hogs | no result within 60 s |
 | memory footprint, 100,000 live processes | 2.4 times more memory |
 | fault recovery, requests per second | 2.7 times lower at 10% failures, 3.1 times lower with none |

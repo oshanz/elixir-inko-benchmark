@@ -1,6 +1,6 @@
 # Broadcast (case 11): one payload to 10,000 subscribers
 
-Raw results: [broadcast.csv](../results/linux-amd-ryzen-5-4600h-31gb/broadcast.csv) (Linux, Ryzen 5 4600H).
+Raw results: [broadcast.csv](../results/linux-amd-ryzen-5-4600h-31gb/broadcast.csv) (Linux, Ryzen 5 4600H); [broadcast.csv](../results/darwin-apple-m1-8gb/broadcast.csv) (macOS, Apple M1).
 
 Measured on 2026-12-25 on Linux 6.18 (Ryzen 5 4600H, 12 threads). One publisher sends the same payload to 10,000 subscriber processes and waits for every reply, 100 times. Each figure is the mean of 5 runs. The CPU governor was `schedutil` and the machine was not idle.
 
@@ -14,6 +14,40 @@ Two payload sizes are used. 1 MB is a stress test, closer to pushing config or m
 - **The time is from the first send until the last reply**, so it includes the replies. It is about 1 µs per subscriber in Elixir and 2 µs in Inko. Why they differ was not profiled.
 - **Neither language copies the payload.** Every subscriber keeps it, so 10,000 copies of 1 MB would need about 10 GB. Erlang reference counts binaries over 64 bytes and Inko reference counts `String`. This is why the two sizes take the same time, unlike [large messages](large-messages.md), where Erlang copies.
 - **Elixir used more memory at 1 KB than at 1 MB** in every run. Why was not checked.
+
+## macOS (Apple M1)
+
+Measured on 2026-12-25 on macOS 27.0.1 (Apple M1, 8 GB), with the same sizes and run counts. The load average was about 3 before the run. Unlike the Linux figures above, these include the untimed warm-up round, so do not compare the two tables.
+
+| Payload | Elixir time per broadcast | Inko time per broadcast | Elixir peak memory | Inko peak memory |
+|---|---|---|---|---|
+| 1 KB | **8.7 ms** | 18 ms | **178 MiB** | 324 MiB |
+| 1 MB | **8.8 ms** | 18 ms | **153 MiB** | 326 MiB |
+
+- **Elixir was about 2.1 times faster** at both sizes.
+- **Elixir also used less memory,** 1.8 times less at 1 KB and 2.1 times less at 1 MB. On Linux, Inko used less.
+- **Inko's memory is higher here because macOS uses 16 KB pages.** A memory map (`vmmap`) showed each process with a 1 MiB stack mapping and two 16 KB pages of it in memory: the first page (most likely Inko's per-process data) and the one stack page in use. That is 32 KB per subscriber, about 312 MB for 10,000. Peak memory, measured with 1 KB and 10 rounds, rose with the subscriber count: 6 MiB for 1, 39 for 1,000, 165 for 5,000, 323 for 10,000 and 640 for 20,000.
+- **With 4 KB pages the same two pages are 8 KB,** about 78 MiB for 10,000, which fits the Linux figures. This was worked out, not measured on Linux.
+
+## How these were measured
+
+`./run.sh broadcast` builds both programs (`elixirc`, `inko build --release`) and runs each language and payload size 5 times. The tables show the mean. No profiler or hyperfine is used.
+
+| What | Tool |
+|---|---|
+| Time per broadcast | A timer in each program (`System.monotonic_time`, `std.time.Instant`), started after setup and one untimed warm-up round; the elapsed time is divided by the 100 rounds. The Linux figures predate the warm-up round. |
+| Peak memory | `/usr/bin/time -l` on macOS, `/usr/bin/time -f '%M'` on Linux: peak RSS of the whole process, including setup |
+| Correctness | `run.sh` checks the sum of the replies on every run |
+
+The macOS memory investigation was done by hand and is not part of `run.sh`, and its output is not in `results/`:
+
+| What | Tool |
+|---|---|
+| Page size (16 KB) | `pagesize` |
+| Peak memory against subscriber count (1 to 20,000) | `/usr/bin/time -l` on the Inko binary, one run per count, 1 KB and 10 rounds |
+| The two pages in memory per process | `vmmap` on the running Inko process |
+
+`vmmap` was not run on Elixir, so why Elixir's memory changes less between machines was not measured. It is likely that the BEAM allocates process heaps from its own memory pools.
 
 ## How the replies are collected
 
