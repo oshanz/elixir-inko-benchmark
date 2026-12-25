@@ -1,47 +1,33 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
-Elixir vs. Inko benchmarks: the same programs written in both languages. The README table lists the planned cases; blank rows are not implemented yet. There is no test suite or linter; correctness is checked by both languages producing the same answer.
+Elixir vs. Inko benchmarks: the same programs written in both languages. There is no test suite or linter; correctness is checked by both languages producing the same answer.
 
 ## Commands
 
 ```sh
 mise install                       # tool versions are pinned in mise.toml
-./run.sh                           # build and run everything
-./run.sh cpu                       # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, http, connections, broadcast
-NBODY=1000000 ./run.sh cpu         # size/run-count variables are listed at the top of run.sh
+./run.sh                           # everything
+./run.sh cpu                       # one case; names and size variables are at the top of run.sh
+RESULTS=build/quick NBODY=1000000 ./run.sh cpu   # quick check
 ```
 
-`run.sh` overwrites the committed files in `results/`, including when sizes are reduced for a quick check. Don't commit those unless a new measurement is intended.
+`run.sh` overwrites the committed files in `results/`, even with reduced sizes. Set `RESULTS` unless a new measurement is intended.
 
-To build and run one benchmark without touching `results/`:
+`run.sh` builds every program before running any case, so one broken source blocks all of them.
 
-```sh
-eval "$(mise env -s bash)"
-mkdir -p build/elixir
-elixirc -o build/elixir bench/elixir/nbody.ex
-inko build --release bench/inko/nbody.inko      # binary: build/release/nbody
-ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
-erl -noshell -pa "$ebin" build/elixir -s Elixir.Bench.Nbody main -extra 1000
-build/release/nbody 1000
-```
+## Harness
 
-## How the harness works
+Check `docs/superpowers/specs/` and `plans/` before changing a case; they record why some are built as they are.
 
-Each case is a pair, `bench/elixir/<name>.ex` and `bench/inko/<name>.inko`. `run.sh` relies on these conventions:
+Each case is a pair, `bench/elixir/<name>.ex` and `bench/inko/<name>.inko`, taking the same positional arguments. The Elixir module is `Bench.<Name>` (only the first letter capitalised); it runs under plain `erl`, so `main/0` reads `:init.get_plain_arguments()` and ends with `:erlang.halt()`.
 
-- The Elixir module is `Bench.<Name>`, with only the first letter capitalised. `main/0` reads `:init.get_plain_arguments()` and ends with `:erlang.halt()`, because it runs under plain `erl`, not `elixir`.
-- Inko programs take the same positional arguments through `env.arguments`.
+What a program must print depends on how `run.sh` measures it:
 
-There are three ways to measure:
+- **hyperfine** (startup, CPU-bound): only the deterministic answer, identical in both languages.
+- **Self-timed**: `<check> <metric...>`, space-separated; `<check>` must match across runs (in `faults`, across runs at the same failure rate). `memory` instead prints `ready`, idles while its RSS is read, then prints the check.
+- **`http`, `connections`**: servers driven by an external load generator or by `bench/elixir/connclient.ex`. They need Bandit, so build them through `run.sh`, not plain `elixirc`.
 
-- **hyperfine** (`bench`: startup and the CPU-bound programs): both outputs must be identical, so print only the deterministic answer. Writes `results/<machine>/<name>.{csv,md}`.
-- **Self-timed** (one shell function per case: ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, broadcast): the program prints `<check> <metric...>`, space-separated, and times its own work. The function adds peak RSS via `timed` and fails if `<check>` differs between any runs (in `faults`, between runs at the same failure rate). Writes `results/<machine>/<name>.csv` with its own header. `memory` differs: it prints `ready`, idles while `run.sh` reads its RSS with `ps`, then prints only the check.
-- **External load** (`http`): the program is a server that runs until killed. `run.sh` drives it with `oha`, converts the report with `jq`, and compares one reply body with spaces removed. Bandit is declared in `bench/http_deps/` and built by `build_http`, only for `http`, `connections` and `all`.
-- **Held connections** (`connections`): the program is a WebSocket echo server. One Elixir client, `bench/elixir/connclient.ex`, drives both languages, prints `ready` while `run.sh` reads the server's RSS, then prints the check and latencies. Writes `results/<machine>/connections.csv`.
-
-A new case needs the two sources, its size variables, a function or `bench` call, entries in both the `case` statement (including `all`) and the usage comment and message, a README row and a `docs/<case>.md` page linked from it.
+A new case needs both sources, size variables, a function or `bench` call in `run.sh`, entries in its `case` statement (including `all`), usage comment and usage message, a README row and a linked `docs/<case>.md`.
 
 `run.sh` must work on Linux and macOS (bash 3.2, BSD `time`).
 
@@ -53,4 +39,4 @@ A new case needs the two sources, its size variables, a function or `bench` call
 
 ## Reporting results
 
-The README table, the per-case pages in `docs/` and the performance section of `docs/inko-limitations.md` are updated by hand from `results/`. Rows were measured on different machines (Linux and macOS), so say where new numbers came from and don't compare across them.
+The README table, the pages in `docs/` and the performance section of `docs/inko-limitations.md` are updated by hand from `results/`. Rows were measured on different machines, so say where new numbers came from and don't compare across them.
