@@ -1,0 +1,69 @@
+import std.env
+import std.stdio (Stdout)
+import std.sync (Channel)
+import std.time (Instant)
+
+# Counts one round's replies, then wakes the publisher. A Channel per reply was
+# about 6 times slower here: each receive is a round trip to another process.
+type async Collector {
+  let @subs: Int
+  let @done: Channel[Int]
+  let mut @left: Int
+  let mut @sum: Int
+
+  fn async mut add(n: Int) {
+    @sum += n
+    @left -= 1
+
+    if @left == 0 {
+      @left = @subs
+      @done.send(@sum.clone)
+    }
+  }
+}
+
+type async Subscriber {
+  # The last payload is kept as the subscriber's state.
+  let mut @payload: String
+  let @collector: Collector
+
+  fn async mut deliver(payload: String) {
+    @payload = payload
+    @collector.add(@payload.size + @payload.get(@payload.size - 1).or_panic)
+  }
+}
+
+type async Main {
+  fn async main {
+    let subs = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let bytes = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+    let rounds = Int.parse(env.arguments.get(2).or_panic, base: 10).get
+    let done = Channel.new
+    let collector = Collector(
+      subs: subs,
+      done: recover done.clone,
+      left: subs,
+      sum: 0,
+    )
+    let subscribers = []
+
+    for _ in 0.until(subs) {
+      subscribers.push(Subscriber(payload: '', collector: collector))
+    }
+
+    let payload = 'x'.repeat(bytes)
+    let start = Instant.new
+    let mut sum = 0
+
+    # A round ends when every subscriber has replied.
+    for _ in 0.until(rounds) {
+      for subscriber in subscribers.iter { subscriber.deliver(payload) }
+      # The collector keeps a running total over all rounds.
+      sum = done.receive
+    }
+
+    let ns = start.elapsed.to_nanos / rounds
+
+    Stdout.new.print('${sum} ${ns}')
+  }
+}

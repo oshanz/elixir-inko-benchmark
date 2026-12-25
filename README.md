@@ -10,7 +10,7 @@
 | 8 | [Memory footprint](docs/memory-footprint.md) | Hold 100k processes with real state | Peak and steady memory | **about 379 MiB steady<br>about 384 MiB peak** | about 892 MiB steady<br>about 892 MiB peak | Elixir 2.4x less memory |
 | 9 | [Startup](docs/startup.md) | Run a short command-line program | Wall-clock time | 144 ms<br>67 MiB | **1.4 ms**<br>**4 MiB** | Inko 103x faster, 17x less memory |
 | 10 | [Fairness](docs/fairness.md) | Send small requests while other processes hog the CPU | p99 and p99.9 latency | **p99 about 9.0 ms<br>p99.9 about 16 ms**<br>about 68 MiB | starved: no result within 60 s | Elixir answers; Inko never does with 100 hogs |
-| 11 | Broadcast | Send a 1 MB binary to 10,000 subscribers | Delivery time, memory |  |  |  |
+| 11 | [Broadcast](docs/broadcast.md) | Send a 1 MB binary to 10,000 subscribers | Delivery time, memory | **about 10 ms per broadcast**<br>about 156 MiB | about 20 ms per broadcast<br>**about 85 MiB** | Elixir 2.0x faster; Inko 1.8x less memory. Much the same at 1 KB |
 | 12 | [Many connections](docs/many-connections.md) | Hold many WebSocket or TCP clients | Max connections, latency, memory | all of 100,000<br>p99 about 2.3 ms<br>about 1.74 GiB | all of 100,000<br>p99 about 2.1 ms<br>**about 1.54 GiB** | Same p99; Inko 1.1x less memory at 100k, 8x less at 1k. No maximum found |
 | 13 | [Building output](docs/building-output.md) | Assemble large responses from many small strings | Throughput, allocations (as peak memory) | **about 319 responses/s**<br>about 86 MiB | about 286 responses/s<br>**about 4.4 MiB** | Elixir 1.1x faster; Inko 19x less memory |
 | 14 | [HTTP + JSON](docs/http-json.md) | Parse, compute and respond under load | Requests per second, latency | about 58k req/s on 256 connections<br>p99 1.6 ms at 17k req/s<br>about 133 MiB | **about 62k req/s on 256 connections<br>p99 1.2 ms at 17k req/s<br>about 9 MiB** | Inko 1.07x faster, 15x less memory; Elixir 1.1x faster on 8 connections |
@@ -18,11 +18,11 @@
 
 ## About the results
 
-Better values in the table above are in bold, and blank cells are not implemented yet. Each program result is run time or throughput, then peak memory. Each case name links to a page about that case.
+Better values in the table above are in bold. Each program result is run time or throughput, then peak memory. Each case name links to a page about that case.
 
 | Machine | CPU | Memory | OS | Cases |
 |---|---|---|---|---|
-| Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 | 2, 5, 6, 8, 9, 10, 12, 13, 14, 15 |
+| Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 | 2, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 |
 | macOS | not recorded | not recorded | macOS | 1, 3, 4, 7 |
 
 Don't compare results across the two machines.
@@ -41,12 +41,12 @@ These are preliminary: on the Linux machine the CPU governor was `schedutil`, no
 
 ## Running
 
-Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring), 1 (spawn), 6 (parallel scaling), 10 (fairness), 8 (memory footprint), 12 (many connections), 13 (building output), 14 (HTTP + JSON) and 15 (fault recovery) are implemented. Tool versions are pinned in `mise.toml`.
+Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring), 1 (spawn), 6 (parallel scaling), 10 (fairness), 8 (memory footprint), 11 (broadcast), 12 (many connections), 13 (building output), 14 (HTTP + JSON) and 15 (fault recovery) are implemented. Tool versions are pinned in `mise.toml`.
 
 ```sh
 mise install
 ./run.sh            # everything
-./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, http, connections
+./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, http, connections, broadcast
 NBODY=1000000 ./run.sh cpu
 ```
 

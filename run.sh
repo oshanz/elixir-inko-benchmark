@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|connections|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|connections|broadcast|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -22,6 +22,7 @@ eval "$(mise env -s bash)"
 : "${HTTP_RATE:=17000}"
 : "${CONN_STEPS:=1000 10000 100000}" "${CONN_RUNS:=5}" "${CONN_SETTLE:=20}"
 : "${CONN_RATE:=1000}" "${CONN_SECS:=10}"
+: "${BCAST_SUBS:=10000}" "${BCAST_BYTES:=1024 1048576}" "${BCAST_ROUNDS:=100}" "${BCAST_RUNS:=5}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
@@ -311,6 +312,27 @@ output() {
   fi
 }
 
+# Every subscriber replies with the payload size plus its last byte, "x" (120).
+broadcast() {
+  local lang bytes cmd out stats run
+  echo "language,bytes,run,check,ns_per_broadcast,peak_rss_kb" > results/broadcast.csv
+  for lang in elixir inko; do
+    for bytes in $BCAST_BYTES; do
+      cmd=$("${lang}_cmd" broadcast "$BCAST_SUBS" "$bytes" "$BCAST_ROUNDS")
+      for run in $(seq "$BCAST_RUNS"); do
+        stats=$(mktemp)
+        out=$(timed "$stats" $cmd)
+        if [[ ${out%% *} != $(( BCAST_SUBS * BCAST_ROUNDS * (bytes + 120) )) ]]; then
+          echo "broadcast: wrong sum from $lang at $bytes bytes: $out" >&2
+          exit 1
+        fi
+        echo "$lang,$bytes,$run,${out/ /,},$(<"$stats")" | tee -a results/broadcast.csv
+        rm "$stats"
+      done
+    done
+  done
+}
+
 # The server is under test and oha, on the same machine, is the load. "max"
 # sends as fast as it can; "rate" sends HTTP_RATE requests per second and counts
 # a late request from the time it was due.
@@ -483,8 +505,9 @@ case "${1:-all}" in
   memory) build; memory ;;
   faults) build; faults ;;
   output) build; output ;;
+  broadcast) build; broadcast ;;
   http) build; build_http; http ;;
   connections) build; build_http; connections ;;
-  all) build; build_http; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http; connections ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|connections|all]" >&2; exit 1 ;;
+  all) build; build_http; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http; connections; broadcast ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|connections|broadcast|all]" >&2; exit 1 ;;
 esac
