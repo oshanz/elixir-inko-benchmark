@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|connections|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,23 +20,25 @@ eval "$(mise env -s bash)"
 : "${RESP_ROWS:=10000}" "${RESPONSES:=500}" "${RESP_RUNS:=5}"
 : "${HTTP_CONNS:=8 64 256}" "${HTTP_SECS:=10}" "${HTTP_RUNS:=5}" "${HTTP_PORT:=8000}"
 : "${HTTP_RATE:=17000}"
+: "${CONN_STEPS:=1000 10000 100000}" "${CONN_RUNS:=5}" "${CONN_SETTLE:=20}"
+: "${CONN_RATE:=1000}" "${CONN_SECS:=10}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
 mkdir -p build/elixir results
 
 build() {
-  # http.ex needs Bandit, so only build_http compiles it.
+  # http.ex and connections.ex need Bandit, so only build_http compiles them.
   local sources=() f
   for f in bench/elixir/*.ex; do
-    [[ $f == */http.ex ]] || sources+=("$f")
+    [[ $f == */http.ex || $f == */connections.ex ]] || sources+=("$f")
   done
   elixirc -o build/elixir "${sources[@]}"
   # inko writes its binaries to build/release/
   for f in bench/inko/*.inko; do inko build --release "$f"; done
 }
 
-# Fetch and build Bandit, then the server that uses it.
+# Fetch and build Bandit, then the servers that use it.
 build_http() {
   (
     export MIX_ENV=prod MIX_BUILD_ROOT="$PWD/build/mix/_build"
@@ -46,14 +48,14 @@ build_http() {
     mix deps.get
     mix deps.compile
   )
-  elixirc -pa 'build/mix/_build/prod/lib/*/ebin' -o build/elixir bench/elixir/http.ex
+  elixirc -pa 'build/mix/_build/prod/lib/*/ebin' -o build/elixir bench/elixir/http.ex bench/elixir/connections.ex
 }
 
 elixir_cmd() { # name args...
   # ${1^} needs bash 4; macOS ships 3.2
   local module="Elixir.Bench.$(printf %s "${1:0:1}" | tr '[:lower:]' '[:upper:]')${1:1}"
   local paths="$ebin build/elixir"
-  if [[ $1 == http ]]; then
+  if [[ $1 == http || $1 == connections ]]; then
     local lib; lib=$(dirname "$(dirname "$ebin")")
     paths="$paths $lib/logger/ebin $lib/eex/ebin $(echo build/mix/_build/prod/lib/*/ebin)"
   fi
@@ -394,6 +396,80 @@ http() {
   done
 }
 
+# One client, in Elixir, holds the connections open to either server. It prints
+# "ready" once they are open and idles before it sends anything, so the server's
+# resident size is read with ps during that time.
+connections() {
+  local lang conns run server client out sum connected p50 p99 p999 failed steady status i files
+  local expected=$(( CONN_RATE * CONN_SECS * (CONN_RATE * CONN_SECS + 1) / 2 ))
+  files=0
+  for conns in $CONN_STEPS; do
+    if (( conns + 1000 > files )); then files=$(( conns + 1000 )); fi
+  done
+  if [[ $(ulimit -n) != unlimited ]] && (( $(ulimit -n) < files )); then
+    ulimit -n "$files" || { echo "connections: cannot raise the open file limit to $files" >&2; exit 1; }
+  fi
+  trap http_stop EXIT
+  trap 'exit 130' INT TERM
+  # Before the results file is overwritten.
+  status=0
+  curl -s -o /dev/null -m 5 "http://127.0.0.1:$HTTP_PORT/" || status=$?
+  if (( status != 7 )); then
+    echo "connections: something is already listening on port $HTTP_PORT" >&2
+    exit 1
+  fi
+  echo "language,connections,run,check,connected,p50_ms,p99_ms,p999_ms,failed,steady_rss_kb,peak_rss_kb" > results/connections.csv
+  for lang in elixir inko; do
+    server=$("${lang}_cmd" connections "$HTTP_PORT")
+    for conns in $CONN_STEPS; do
+      client=$(elixir_cmd connclient "$HTTP_PORT" "$conns" "$CONN_SETTLE" "$CONN_RATE" "$CONN_SECS")
+      for run in $(seq "$CONN_RUNS"); do
+        status=0
+        curl -s -o /dev/null -m 5 "http://127.0.0.1:$HTTP_PORT/" || status=$?
+        if (( status != 7 )); then # 7: connection refused
+          echo "connections: something is already listening on port $HTTP_PORT" >&2
+          exit 1
+        fi
+        http_dir=$(mktemp -d)
+        # sh records its pid and then becomes the server.
+        timed "$http_dir/peak" sh -c 'echo $$ > "$0"; exec "$@"' "$http_dir/pid" $server > "$http_dir/out" 2>&1 &
+        job=$!
+        for i in $(seq 100); do
+          status=0
+          curl -s -o /dev/null -m 1 "http://127.0.0.1:$HTTP_PORT/" || status=$?
+          (( status == 7 )) || break
+          sleep 0.1
+        done
+        $client > "$http_dir/client" &
+        out=$!
+        until grep -qs ready "$http_dir/client"; do
+          if ! kill -0 "$out" 2>/dev/null; then
+            echo "connections: the client exited before it was ready" >&2
+            exit 1
+          fi
+          sleep 0.1
+        done
+        sleep $(( CONN_SETTLE - 1 ))
+        steady=$(ps -o rss= -p "$(<"$http_dir/pid")" | tr -d ' ') || steady=
+        if ! wait "$out" || [[ -z $steady ]]; then
+          echo "connections: $lang failed at $conns connections" >&2
+          cat "$http_dir/out" >&2
+          exit 1
+        fi
+        read -r sum connected p50 p99 p999 failed <<< "$(tail -n 1 "$http_dir/client")"
+        if (( failed == 0 && sum != expected )); then
+          echo "connections: $lang echoed the wrong messages" >&2
+          exit 1
+        fi
+        http_stop
+        wait "$job" || true # it was killed
+        echo "$lang,$conns,$run,$sum,$connected,$p50,$p99,$p999,$failed,$steady,$(tail -n 1 "$http_dir/peak")" | tee -a results/connections.csv
+        rm -r "$http_dir"
+      done
+    done
+  done
+}
+
 case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
@@ -408,6 +484,7 @@ case "${1:-all}" in
   faults) build; faults ;;
   output) build; output ;;
   http) build; build_http; http ;;
-  all) build; build_http; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|all]" >&2; exit 1 ;;
+  connections) build; build_http; connections ;;
+  all) build; build_http; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http; connections ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|connections|all]" >&2; exit 1 ;;
 esac

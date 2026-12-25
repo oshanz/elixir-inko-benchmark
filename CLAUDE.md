@@ -9,7 +9,7 @@ Elixir vs. Inko benchmarks: the same programs written in both languages. The REA
 ```sh
 mise install                       # tool versions are pinned in mise.toml
 ./run.sh                           # build and run everything
-./run.sh cpu                       # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, http
+./run.sh cpu                       # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, http, connections
 NBODY=1000000 ./run.sh cpu         # size/run-count variables are listed at the top of run.sh
 ```
 
@@ -38,7 +38,8 @@ There are three ways to measure:
 
 - **hyperfine** (`bench`: startup and the CPU-bound programs): both outputs must be identical, so print only the deterministic answer. Writes `results/<name>.{csv,md}`.
 - **Self-timed** (one shell function per case: ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output): the program prints `<check> <metric...>`, space-separated, and times its own work. The function adds peak RSS via `timed` and fails if `<check>` differs between any runs (in `faults`, between runs at the same failure rate). Writes `results/<name>.csv` with its own header. `memory` differs: it prints `ready`, idles while `run.sh` reads its RSS with `ps`, then prints only the check.
-- **External load** (`http`): the program is a server that runs until killed. `run.sh` drives it with `oha`, converts the report with `jq`, and compares one reply body with spaces removed. Bandit is declared in `bench/http_deps/` and built by `build_http`, only for `http` and `all`.
+- **External load** (`http`): the program is a server that runs until killed. `run.sh` drives it with `oha`, converts the report with `jq`, and compares one reply body with spaces removed. Bandit is declared in `bench/http_deps/` and built by `build_http`, only for `http`, `connections` and `all`.
+- **Held connections** (`connections`): the program is a WebSocket echo server. One Elixir client, `bench/elixir/connclient.ex`, drives both languages, prints `ready` while `run.sh` reads the server's RSS, then prints the check and latencies. Writes `results/connections.csv`.
 
 A new case needs the two sources, its size variables, a function or `bench` call, entries in both the `case` statement (including `all`) and the usage comment and message, a README row and a `docs/<case>.md` page linked from it.
 

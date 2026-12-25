@@ -1,0 +1,39 @@
+import std.env
+import std.net.http.server (Handle, Request, Response, Server)
+import std.net.ip (IpAddress)
+import std.time (Duration)
+
+type App {}
+
+impl Handle for App {
+  fn pub mut handle(request: mut Request) -> Response {
+    Response.websocket(request).then(fn (sock) {
+      # Long enough that no idle client is dropped during a run.
+      sock.read_timeout = Duration.from_secs(600)
+
+      loop {
+        let Ok(message) = sock.receive else return
+
+        match message {
+          case Text(v) -> {
+            let Ok(_) = sock.text(v) else return
+          }
+          case _ -> {}
+        }
+      }
+    })
+  }
+}
+
+type async Main {
+  fn async main {
+    let port = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let server = Server.new(fn { recover App() })
+
+    # Don't wait for the open connections when killed.
+    server.shutdown_wait_time = Duration.from_secs(0)
+    server
+      .start_ip(IpAddress.v4(127, 0, 0, 1), port)
+      .or_panic_with('cannot start the server')
+  }
+}
