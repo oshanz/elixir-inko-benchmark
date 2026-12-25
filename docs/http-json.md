@@ -38,4 +38,6 @@ No request failed in any run. Inko did not starve here, unlike in [fairness](fai
 ## Reading the numbers
 
 - **The load generator shares the CPU.** In a 10 s run at 64 connections, `oha` used about 23 to 25 CPU-seconds and the server 79 to 90, out of 120. These rates are for this pair on one machine, not the most either server could do on its own. CPU time per request was not measured properly.
-- **The servers do not do identical work.** Each has its own default response headers, and Inko's JSON puts a space after each `:` and `,`, which adds 6 bytes to a reply. The harness compares the two bodies with spaces removed.
+- **The servers do not do identical work.** Each has its own default response headers, and Inko's JSON puts a space after each `:` and `,`, which adds 7 bytes to a reply. The harness compares the two bodies with spaces removed.
+- **The Elixir build skips protocol consolidation**, which a Mix release does by default, so Elixir is likely undersold. In a separate short check on the same busy machine (3 pairs of 6 s runs at each connection count), consolidating raised Elixir's maximum throughput by about 6 to 9%. That is about as large as Inko's lead at 64 and 256 connections. The figures above were not re-measured.
+- **Very large numbers differ.** An order whose total overflows 64 bits gets a wrong total from the Inko server and a correct one from Elixir. The benchmark's order is far below that.
