@@ -40,3 +40,4 @@ Results are written to `results/`.
 - Elixir is compiled ahead of time and run with plain `erl`, without the `elixir` command's boot.
 - Inko 0.22 has no `Float` square root in its standard library, so the Inko programs call C's `sqrt`.
 - Inko evaluates binary operators strictly left to right, so parenthesize mixed expressions.
+- More in [Inko limitations](docs/inko-limitations.md).
