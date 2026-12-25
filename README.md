@@ -20,7 +20,19 @@
 
 Better values in the table above are in bold, and blank cells are not implemented yet. Each program result is run time or throughput, then peak memory. Each case name links to a page about that case.
 
-Elixir 1.20.5 (Erlang 29.1.2), Inko 0.22.0. The spawn, large-messages, pipeline and churn rows were measured on macOS, the rest on an AMD Ryzen 5 4600H (6 cores, 12 threads) with Linux 6.18, so don't compare across them.
+| Machine | CPU | Memory | OS | Cases |
+|---|---|---|---|---|
+| Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 | 2, 5, 6, 8, 9, 10, 15 |
+| macOS | not recorded | not recorded | macOS | 1, 3, 4, 7 |
+
+Don't compare results across the two machines.
+
+| Tool | Version |
+|---|---|
+| Elixir | 1.20.5 |
+| Erlang/OTP | 29.1.2 |
+| Inko | 0.22.0 |
+| hyperfine | 2.0.0 |
 
 These are preliminary: on the Linux machine the CPU governor was `schedutil`, not `performance`, and the machine was not idle. Elixir times include about 0.14 s of BEAM startup.
 
