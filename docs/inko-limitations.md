@@ -8,7 +8,7 @@ Found while writing the benchmarks with Inko 0.22.0 (from 2026-12-24).
 |---|---|---|
 | No operator precedence: binary operators run strictly left to right | `a * b + c * d` means `((a * b) + c) * d`. It compiles and gives wrong results: `nbody` got NaN energy and printed 0 | Parenthesize every mixed expression |
 | No square root found for `Float` | `nbody` and `spectralnorm` could not be written with the standard library alone. Based on the `Float` API docs and a compile error, not a full search of the library | Call C's `sqrt` with `import extern 'm'` |
-| Busy processes are not preempted: once they occupy every thread, nothing else runs | In `fairness`, 11 hogs on 12 threads work and 12 starve everything, including a sleeping `Main`. Hog loops with method calls, recursion, array allocation or string building starved it too. Seen by testing, not confirmed in the runtime source | None used; the case reports `starved` |
+| Busy processes can starve the shared run queue: a preempted process goes back on its thread's own queue, which is served before the shared one | In `fairness`, 11 hogs on 12 threads work and 12 or more starve a sleeping `Main`. With 48 hogs spawned by `Main`, 11 or 12 ever started; spawned by another process, 45 or 46 did. Explanation from reading the 0.22.0 runtime (`rt/src/scheduler/process.rs`) | None used; the case reports `starved` |
 | `sleep` of 1 ms woke about 10 ms late on idle Linux | A 1 ms request schedule went out in bursts | None; latency is measured from the due time |
 | `Option[Node]` is not sendable as written, where `Node` is a process type | The compiler rejects storing it in a process field, even `Option.None` | Wrap it: `recover Option.Some(node)` |
 
