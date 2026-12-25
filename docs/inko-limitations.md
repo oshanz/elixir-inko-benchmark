@@ -10,6 +10,7 @@ Found while writing the benchmarks with Inko 0.22.0 (from 2026-12-24).
 | No square root found for `Float` | `nbody` and `spectralnorm` could not be written with the standard library alone. Based on the `Float` API docs and a compile error, not a full search of the library | Call C's `sqrt` with `import extern 'm'` |
 | Busy processes can starve the shared run queue: a preempted process goes back on its thread's own queue, which is served before the shared one | In `fairness`, 11 hogs on 12 threads work and 12 or more starve a sleeping `Main`. With 48 hogs spawned by `Main`, 11 or 12 ever started; spawned by another process, 45 or 46 did. Explanation from reading the 0.22.0 runtime (`rt/src/scheduler/process.rs`) | None used; the case reports `starved` |
 | `sleep` of 1 ms woke about 10 ms late on idle Linux | A 1 ms request schedule went out in bursts | None; latency is measured from the due time |
+| Each live process keeps its own stack memory | In `memory`, 100,000 idle processes with no state used about 814 MiB, roughly 8 KiB each. `/proc/<pid>/smaps` showed one 4 KiB private page and one 4 KiB stack page per process. From the 0.22.0 source: each process gets a 1 MiB mapping with a guard page (`rt/src/stack.rs`), and only touched pages count. The source also notes that many processes may need a higher memory map limit; this machine's `vm.max_map_count` is 1048576, and lower limits were not tested | None |
 | `Option[Node]` is not sendable as written, where `Node` is a process type | The compiler rejects storing it in a process field, even `Option.None` | Wrap it: `recover Option.Some(node)` |
 
 ## Smaller surprises
@@ -31,6 +32,7 @@ One preliminary run, with sizes and machine details in the [README](../README.md
 | binary-trees, run time | 4.5 times slower |
 | parsing, run time | 1.4 times slower |
 | fairness, 100 hogs | no result within 60 s |
+| memory footprint, 100,000 live processes | 2.4 times more memory |
 | parallel scaling, speedup on 8 threads | 5.1x against 6.0x (run time was still 3.4 times lower) |
 
-Inko was faster on startup, n-body, spectral-norm and parallel scaling, and used less peak memory in every case that finished.
+Inko was faster on startup, n-body, spectral-norm and parallel scaling, and used less peak memory in every other case that finished.

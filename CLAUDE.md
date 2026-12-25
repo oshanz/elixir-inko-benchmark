@@ -9,7 +9,7 @@ Elixir vs. Inko benchmarks: the same programs written in both languages. The REA
 ```sh
 mise install                       # tool versions are pinned in mise.toml
 ./run.sh                           # build and run everything
-./run.sh cpu                       # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling
+./run.sh cpu                       # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory
 NBODY=1000000 ./run.sh cpu         # size/run-count variables are listed at the top of run.sh
 ```
 
@@ -37,7 +37,7 @@ Each case is a pair, `bench/elixir/<name>.ex` and `bench/inko/<name>.inko`. `run
 There are two ways to measure:
 
 - **hyperfine** (`bench`: startup and the CPU-bound programs): both outputs must be identical, so print only the deterministic answer. Writes `results/<name>.{csv,md}`.
-- **Self-timed** (one shell function per case: ring, spawn, largemsg, pipeline, churn, fairness, scaling): the program prints `<check> <metric...>`, space-separated, and times its own work. The function adds peak RSS via `timed` and fails if `<check>` differs between any runs. Writes `results/<name>.csv` with its own header.
+- **Self-timed** (one shell function per case: ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory): the program prints `<check> <metric...>`, space-separated, and times its own work. The function adds peak RSS via `timed` and fails if `<check>` differs between any runs. Writes `results/<name>.csv` with its own header. `memory` differs: it prints `ready`, idles while `run.sh` reads its RSS with `ps`, then prints only the check.
 
 A new case needs the two sources, its size variables, a function or `bench` call, entries in both the `case` statement (including `all`) and the usage comment and message, and a README update.
 

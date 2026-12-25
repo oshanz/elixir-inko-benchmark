@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,6 +15,7 @@ eval "$(mise env -s bash)"
 # One request per ms, so the time limit has to grow with the request count.
 : "${FAIR_TIMEOUT:=$(( (FAIR_REQUESTS / 1000) + 50 ))}"
 : "${SCALE_TASKS:=64}" "${SCALE_ITERS:=40000000}" "${SCALE_CORES:=1 2 4 8}" "${SCALE_RUNS:=5}"
+: "${MEM_PROCS:=100000}" "${MEM_INTS:=100}" "${MEM_RUNS:=5}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
@@ -207,6 +208,39 @@ scaling() {
   fi
 }
 
+# Each program prints "ready" once every process holds its state, then idles.
+# Steady memory is the resident size read by ps during that idle time.
+memory() {
+  local lang cmd dir run job steady sum
+  echo "language,run,sum,steady_rss_kb,peak_rss_kb" > results/memory.csv
+  for lang in elixir inko; do
+    cmd=$("${lang}_cmd" memory "$MEM_PROCS" "$MEM_INTS")
+    for run in $(seq "$MEM_RUNS"); do
+      dir=$(mktemp -d)
+      # sh records its pid and then becomes the program.
+      timed "$dir/peak" sh -c 'echo $$ > "$0"; exec "$@"' "$dir/pid" $cmd > "$dir/out" &
+      job=$!
+      until grep -qs ready "$dir/out"; do
+        if ! kill -0 "$job" 2>/dev/null; then
+          echo "memory: $lang exited before it was ready" >&2
+          exit 1
+        fi
+        sleep 0.1
+      done
+      sleep 1
+      steady=$(ps -o rss= -p "$(<"$dir/pid")" | tr -d ' ')
+      wait "$job"
+      sum=$(tail -n 1 "$dir/out")
+      echo "$lang,$run,$sum,$steady,$(<"$dir/peak")" | tee -a results/memory.csv
+      rm -r "$dir"
+    done
+  done
+  if (( $(tail -n +2 results/memory.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+    echo "memory: the sums differ" >&2
+    exit 1
+  fi
+}
+
 case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
@@ -217,6 +251,7 @@ case "${1:-all}" in
   churn) build; churn ;;
   fairness) build; fairness ;;
   scaling) build; scaling ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|all]" >&2; exit 1 ;;
+  memory) build; memory ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|all]" >&2; exit 1 ;;
 esac

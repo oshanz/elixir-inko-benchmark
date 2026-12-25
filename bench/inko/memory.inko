@@ -1,0 +1,78 @@
+import std.env
+import std.process (sleep)
+import std.stdio (Stdout)
+import std.sync (Future, Promise)
+import std.time (Duration)
+
+type async Worker {
+  let mut @values: Array[Int]
+
+  fn async mut fill(id: Int, size: Int, ready: uni Promise[Int]) {
+    @values.reserve(size)
+
+    let mut i = 0
+
+    while i < size {
+      @values.push(id)
+      i += 1
+    }
+
+    ready.set(id)
+  }
+
+  fn async sum(done: uni Promise[Int]) {
+    let mut sum = 0
+
+    for v in @values.iter { sum += v }
+
+    done.set(sum)
+  }
+}
+
+type async Main {
+  fn async main {
+    let count = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let size = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+    let workers = []
+    let ready = []
+    let mut i = 1
+
+    while i <= count {
+      let worker = Worker(values: recover [])
+
+      match Future.new {
+        case (future, promise) -> {
+          ready.push(future)
+          worker.fill(i, size, promise)
+        }
+      }
+
+      workers.push(worker)
+      i += 1
+    }
+
+    for f in ready.into_iter { f.get }
+
+    Stdout.new.print('ready')
+
+    # Long enough for run.sh to read the resident size while everything is idle.
+    sleep(Duration.from_secs(3))
+
+    let sums = []
+
+    for worker in workers.iter {
+      match Future.new {
+        case (future, promise) -> {
+          sums.push(future)
+          worker.sum(promise)
+        }
+      }
+    }
+
+    let mut total = 0
+
+    for f in sums.into_iter { total += f.get }
+
+    Stdout.new.print('${total}')
+  }
+}
