@@ -1,0 +1,60 @@
+import std.env
+import std.fs.file (WriteOnlyFile)
+import std.stdio (Stdout)
+import std.string (StringBuffer)
+import std.time (Instant)
+
+fn page(rows: Int, response: Int) -> String {
+  let buf = StringBuffer.new
+  let first = response * rows
+
+  buf.push('<table>\n')
+
+  for i in 0.until(rows) {
+    let id = first + i
+
+    buf.push('<tr><td>')
+    buf.push(id.to_string)
+    buf.push('</td><td>')
+    buf.push('item')
+    buf.push(id.to_string)
+    buf.push('</td><td>')
+    buf.push(((id * 7919) % 10007).to_string)
+    buf.push('</td></tr>\n')
+  }
+
+  buf.push('</table>\n')
+  buf.into_string
+}
+
+type async Main {
+  fn async main {
+    let rows = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let responses = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+    let null = WriteOnlyFile.new('/dev/null').or_panic_with('cannot open /dev/null')
+    let start = Instant.new
+
+    for response in 0.until(responses) {
+      null.write(page(rows, response)).or_panic_with('write failed')
+    }
+
+    let rate = (responses * 1000000000) / start.elapsed.to_nanos
+
+    # Outside the timed section: total size of all responses and a hash of the
+    # first.
+    let mut bytes = 0
+
+    for response in 0.until(responses) { bytes += page(rows, response).size }
+
+    let mut hash = 0
+
+    # The iterator borrows the array, so the array needs its own variable.
+    let first = page(rows, 0).to_byte_array
+
+    for byte in first.iter {
+      hash = ((hash * 31) + byte) % 1000003
+    }
+
+    Stdout.new.print('${bytes}-${hash} ${rate}')
+  }
+}

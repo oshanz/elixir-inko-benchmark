@@ -12,7 +12,7 @@
 | 10 | [Fairness](docs/fairness.md) | Send small requests while other processes hog the CPU | p99 and p99.9 latency | **p99 about 9.0 ms<br>p99.9 about 16 ms**<br>about 68 MiB | starved: no result within 60 s | Elixir answers; Inko never does with 100 hogs |
 | 11 | Broadcast | Send a 1 MB binary to 10,000 subscribers | Delivery time, memory |  |  |  |
 | 12 | Many connections | Hold many WebSocket or TCP clients | Max connections, latency, memory |  |  |  |
-| 13 | Building output | Assemble large responses from many small strings | Throughput, allocations |  |  |  |
+| 13 | [Building output](docs/building-output.md) | Assemble large responses from many small strings | Throughput, allocations (as peak memory) | **about 319 responses/s**<br>about 86 MiB | about 286 responses/s<br>**about 4.4 MiB** | Elixir 1.1x faster; Inko 19x less memory |
 | 14 | HTTP + JSON | Parse, compute and respond under load | Requests per second, latency |  |  |  |
 | 15 | [Fault recovery](docs/fault-recovery.md) | Inject failures under load | Throughput during failures | **about 905k req/s at 10% failures**<br>about 1.06M with none<br>about 78 MiB | about 332k req/s at 10% failures<br>about 345k with none<br>**about 6.6 MiB** | Elixir 2.7x faster at 10% failures; Inko 12x less memory. An Inko panic would still end the program |
 
@@ -22,7 +22,7 @@ Better values in the table above are in bold, and blank cells are not implemente
 
 | Machine | CPU | Memory | OS | Cases |
 |---|---|---|---|---|
-| Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 | 2, 5, 6, 8, 9, 10, 15 |
+| Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 | 2, 5, 6, 8, 9, 10, 13, 15 |
 | macOS | not recorded | not recorded | macOS | 1, 3, 4, 7 |
 
 Don't compare results across the two machines.
@@ -38,12 +38,12 @@ These are preliminary: on the Linux machine the CPU governor was `schedutil`, no
 
 ## Running
 
-Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring), 1 (spawn), 6 (parallel scaling), 10 (fairness), 8 (memory footprint) and 15 (fault recovery) are implemented. Tool versions are pinned in `mise.toml`.
+Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring), 1 (spawn), 6 (parallel scaling), 10 (fairness), 8 (memory footprint), 13 (building output) and 15 (fault recovery) are implemented. Tool versions are pinned in `mise.toml`.
 
 ```sh
 mise install
 ./run.sh            # everything
-./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults
+./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output
 NBODY=1000000 ./run.sh cpu
 ```
 
