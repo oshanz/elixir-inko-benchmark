@@ -2,7 +2,7 @@
 
 The same programs written in both languages, compared on speed, latency and memory. Better values are in **bold**. Each case name links to its details.
 
-| # | Case | Description | Measure | Elixir / Inko and result |
+| # | Case | Description | Measure | Result |
 |---|---|---|---|---|
 | 1 | [Spawn cost](docs/spawn-cost.md) | 100k to 1M processes are started, and each replies once | Spawn time, memory per process | Elixir: **about 1.13M spawns/s**, about 291 MiB<br>Inko: about 1.05M spawns/s, **about 57 MiB**<br><br>💧 Elixir 1.08x faster; 🦜 Inko 5.1x less memory |
 | 2 | [Ring](docs/ring.md) | A token is passed around 1,000 processes millions of times | Messages per second | Elixir: **about 3.05M msg/s**, about 73 MiB<br>Inko: about 0.55M msg/s, **about 11 MiB**<br><br>💧 Elixir 5.5x faster; 🦜 Inko 6.6x less memory |
