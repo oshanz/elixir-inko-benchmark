@@ -17,7 +17,7 @@ RESULTS=build/quick NBODY=1000000 ./run.sh cpu   # quick check
 
 ## Harness
 
-Check `docs/superpowers/specs/` and `plans/` before changing a case; they record why some are built as they are.
+Check the "Design decisions" section of `docs/<case>.md` before changing a case; it records why some are built as they are.
 
 Each case is a pair, `bench/elixir/<name>.ex` and `bench/inko/<name>.inko`, taking the same positional arguments. The Elixir module is `Bench.<Name>` (only the first letter capitalised); it runs under plain `erl`, so `main/0` reads `:init.get_plain_arguments()` and ends with `:erlang.halt()`.
 

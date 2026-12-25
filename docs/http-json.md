@@ -43,3 +43,14 @@ No request failed in any run. Inko did not starve here, unlike in [fairness](fai
 - **The servers do not do identical work.** Each has its own default response headers, and Inko's JSON puts a space after each `:` and `,`, which adds 7 bytes to a reply. The harness compares the two bodies with spaces removed.
 - **The Elixir build skips protocol consolidation**, which a Mix release does by default, so Elixir is likely undersold. In a separate short check on the same busy machine (3 pairs of 6 s runs at each connection count), consolidating raised Elixir's maximum throughput by about 6 to 9%. That is about as large as Inko's lead at 64 and 256 connections. The figures above were not re-measured.
 - **Very large numbers differ.** An order whose total overflows 64 bits gets a wrong total from the Inko server and a correct one from Elixir. The benchmark's order is far below that.
+
+## Design decisions
+
+The goal is to compare servers people would actually use. Network and database performance, TLS and Elixir web frameworks are out of scope.
+
+- **Bandit on the Elixir side**, as Phoenix's default server, though it brings a package dependency and a Mix step.
+- **Rejected: `:inets` httpd.** It ships with Erlang but is rarely used for APIs, and would likely undersell Elixir.
+- **Rejected: a hand-written server on `:gen_tcp`.** No dependencies, but it would do much less per request than Inko's server.
+- **Only integers in the JSON**, so number formatting can't differ.
+- **The fixed rate is below what the slower server sustains.** The default `HTTP_RATE` was chosen as about half the lowest mean maximum, so pick it again on a much slower or faster machine.
+- **Starvation and failed requests are recorded**, not worked around and not treated as a failed run.

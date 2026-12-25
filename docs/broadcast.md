@@ -41,3 +41,12 @@ A review on 2026-12-25 found no critical problems, and Elixir stayed about 2 tim
 6. A lost reply hangs the run instead of failing it, as neither the programs nor `run.sh` has a timeout.
 
 Not checked by the review: macOS, bash 3.2, why the two languages differ in speed, and the effect of the CPU governor and background load.
+
+## Design decisions
+
+The goal is what it costs each language to send one payload to many processes. Network delivery and pub/sub libraries are out of scope.
+
+- **The payload is shared and immutable** (an Elixir binary, an Inko `String`), which is what a real program in either language would use. So the case does not show a copying difference.
+- **Rejected: a copy per subscriber** (Inko `ByteArray`). It would show the cost of copying, but needs about 10 GB at 1 MB and is not how one would write it.
+- **Every subscriber keeps the payload in its state**, so that any copying would show up in memory.
+- **The clock starts after setup** (subscribers spawned, payload built), and a round starts only when every reply to the previous one is in.

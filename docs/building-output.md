@@ -17,3 +17,13 @@ Each row is built from separate pieces: tags, numbers converted to strings, and 
 Allocations are not counted, because the two runtimes have no counter in common; peak memory is reported instead. Writing to `/dev/null` leaves disk and network speed out.
 
 Both programs must report the same total byte count and the same hash of the first response. These are computed after the timed section by building the responses again, so they check what was built, not what reached the file.
+
+## Design decisions
+
+The goal is to compare how each language assembles large responses the way a real server in that language would. Disk speed, network speed and concurrency are out of scope.
+
+- **Each language does it its own way**, so the two sides do different amounts of copying.
+- **Rejected: joining the iodata** with `IO.iodata_to_binary` in Elixir. The work would match, but it hides the main way Elixir handles this.
+- **Rejected: measuring both Elixir variants.** It would show what iodata saves, at the cost of an extra set of results.
+- **Rows are not preformatted** with string interpolation: tags, numbers and `item` stay separate pieces.
+- **Row ids run on across responses**, so no two responses are alike.

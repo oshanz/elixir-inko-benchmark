@@ -41,3 +41,11 @@ p50 and p99 are about the same, with overlapping runs. Inko's p99.9 was lower; E
 - **Bandit hibernates a connection after 15 s idle** by default, which frees memory. It is left on, and memory is read after it has happened.
 - **The Elixir build skips protocol consolidation**, as in [HTTP + JSON](http-json.md). Its effect on this case was not measured.
 - **The client uses one loopback address per 20,000 connections** (127.0.0.2 and up) so it doesn't run out of ports. macOS only has 127.0.0.1 by default, so the larger steps need extra setup there, and the case has not been run on macOS.
+
+## Design decisions
+
+The goal is what it costs a real-time service to hold many mostly idle clients. Finding the absolute maximum, broadcast ([case 11](broadcast.md)), TLS and network performance are out of scope.
+
+- **WebSocket, not raw TCP.** It is what a real service would run, but it measures the libraries as much as the runtimes. Raw TCP would be closer to the bare cost of a process and a socket, which [memory footprint](memory-footprint.md) already covers for processes.
+- **Fixed connection steps, not a ramp until failure.** Steps are repeatable and comparable, but if both pass the top one we only learn "at least". A ramp would give a ceiling set by the kernel or client as much as by the language, and the Linux machine has no swap.
+- **A run where some connections fail is recorded**, while a wrong echo fails the run.
