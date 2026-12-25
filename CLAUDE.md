@@ -36,10 +36,10 @@ Each case is a pair, `bench/elixir/<name>.ex` and `bench/inko/<name>.inko`. `run
 
 There are three ways to measure:
 
-- **hyperfine** (`bench`: startup and the CPU-bound programs): both outputs must be identical, so print only the deterministic answer. Writes `results/<name>.{csv,md}`.
-- **Self-timed** (one shell function per case: ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, broadcast): the program prints `<check> <metric...>`, space-separated, and times its own work. The function adds peak RSS via `timed` and fails if `<check>` differs between any runs (in `faults`, between runs at the same failure rate). Writes `results/<name>.csv` with its own header. `memory` differs: it prints `ready`, idles while `run.sh` reads its RSS with `ps`, then prints only the check.
+- **hyperfine** (`bench`: startup and the CPU-bound programs): both outputs must be identical, so print only the deterministic answer. Writes `results/<machine>/<name>.{csv,md}`.
+- **Self-timed** (one shell function per case: ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults, output, broadcast): the program prints `<check> <metric...>`, space-separated, and times its own work. The function adds peak RSS via `timed` and fails if `<check>` differs between any runs (in `faults`, between runs at the same failure rate). Writes `results/<machine>/<name>.csv` with its own header. `memory` differs: it prints `ready`, idles while `run.sh` reads its RSS with `ps`, then prints only the check.
 - **External load** (`http`): the program is a server that runs until killed. `run.sh` drives it with `oha`, converts the report with `jq`, and compares one reply body with spaces removed. Bandit is declared in `bench/http_deps/` and built by `build_http`, only for `http`, `connections` and `all`.
-- **Held connections** (`connections`): the program is a WebSocket echo server. One Elixir client, `bench/elixir/connclient.ex`, drives both languages, prints `ready` while `run.sh` reads the server's RSS, then prints the check and latencies. Writes `results/connections.csv`.
+- **Held connections** (`connections`): the program is a WebSocket echo server. One Elixir client, `bench/elixir/connclient.ex`, drives both languages, prints `ready` while `run.sh` reads the server's RSS, then prints the check and latencies. Writes `results/<machine>/connections.csv`.
 
 A new case needs the two sources, its size variables, a function or `bench` call, entries in both the `case` statement (including `all`) and the usage comment and message, a README row and a `docs/<case>.md` page linked from it.
 
@@ -53,4 +53,4 @@ A new case needs the two sources, its size variables, a function or `bench` call
 
 ## Reporting results
 
-The README table, the per-case pages in `docs/` and the performance section of `docs/inko-limitations.md` are updated by hand from `results/`. Rows were measured on different machines (Linux and macOS), so say where new numbers came from and don't compare across them.
+The README table, the per-case pages in `docs/` and the performance section of `docs/inko-limitations.md` are updated by hand from `results/`. Rows were measured on different machines (Linux and macOS), so say where new numbers came from and don't compare across them. The README's "Tested on" column links every machine folder that has results for that case, separated by `<br>`, with the machine behind the row's figures first.

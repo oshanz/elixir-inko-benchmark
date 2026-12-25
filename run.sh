@@ -25,8 +25,24 @@ eval "$(mise env -s bash)"
 : "${BCAST_SUBS:=10000}" "${BCAST_BYTES:=1024 1048576}" "${BCAST_ROUNDS:=100}" "${BCAST_RUNS:=5}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
+# A folder name from the OS, CPU and memory, so each machine keeps its own results.
+machine() {
+  local cpu gb
+  if [[ $(uname) == Darwin ]]; then
+    cpu=$(sysctl -n machdep.cpu.brand_string)
+    gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+  else
+    # Some ARM kernels give no model name; the architecture stands in.
+    cpu=$(awk -F': ' '/^model name/ {print $2; exit}' /proc/cpuinfo)
+    gb=$(awk '/^MemTotal/ {printf "%.0f", $2 / 1048576}' /proc/meminfo)
+  fi
+  echo "$(uname)-${cpu:-$(uname -m)}-${gb}gb" | tr '[:upper:]' '[:lower:]' |
+    sed -e 's/([^)]*)//g' -e 's/ with .*graphics//' -e 's/ cpu @ [^-]*//' -e 's/[^a-z0-9]\{1,\}/-/g'
+}
+: "${RESULTS:=results/$(machine)}"
+
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
-mkdir -p build/elixir results
+mkdir -p build/elixir "$RESULTS"
 
 build() {
   # http.ex and connections.ex need Bandit, so only build_http compiles them.
@@ -81,7 +97,7 @@ bench() { # name args...
   hyperfine -N --warmup 3 \
     -n "elixir $1" "$(elixir_cmd "$@")" \
     -n "inko $1" "$(inko_cmd "$@")" \
-    --export-markdown "results/$1.md" --export-csv "results/$1.csv"
+    --export-markdown "$RESULTS/$1.md" --export-csv "$RESULTS/$1.csv"
 }
 
 # Run a command, print its stdout, and write its peak RSS in KiB to file $1.
@@ -100,17 +116,17 @@ timed() { # statsfile cmd...
 
 spawn() {
   local lang cmd out stats run
-  echo "language,run,sum,spawns_per_sec,peak_rss_kb" > results/spawn.csv
+  echo "language,run,sum,spawns_per_sec,peak_rss_kb" > "$RESULTS/spawn.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" spawn "$SPAWNS")
     for run in $(seq "$SPAWN_RUNS"); do
       stats=$(mktemp)
       out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/spawn.csv
+      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/spawn.csv"
       rm "$stats"
     done
   done
-  if (( $(tail -n +2 results/spawn.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+  if (( $(tail -n +2 "$RESULTS/spawn.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
     echo "spawn: the reply sums differ" >&2
     exit 1
   fi
@@ -118,17 +134,17 @@ spawn() {
 
 ring() {
   local lang cmd out stats
-  echo "language,run,final_node,messages_per_sec,peak_rss_kb" > results/ring.csv
+  echo "language,run,final_node,messages_per_sec,peak_rss_kb" > "$RESULTS/ring.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" ring "$PROCS" "$HOPS")
     for run in $(seq "$RING_RUNS"); do
       stats=$(mktemp)
       out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/ring.csv
+      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/ring.csv"
       rm "$stats"
     done
   done
-  if (( $(tail -n +2 results/ring.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+  if (( $(tail -n +2 "$RESULTS/ring.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
     echo "ring: the token stopped on different nodes" >&2
     exit 1
   fi
@@ -136,17 +152,17 @@ ring() {
 
 largemsg() {
   local lang cmd out stats run
-  echo "language,run,sum,messages_per_sec,peak_rss_kb" > results/largemsg.csv
+  echo "language,run,sum,messages_per_sec,peak_rss_kb" > "$RESULTS/largemsg.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" largemsg "$MSG_ROWS" "$MSG_COLS" "$MSG_HOPS")
     for run in $(seq "$MSG_RUNS"); do
       stats=$(mktemp)
       out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/largemsg.csv
+      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/largemsg.csv"
       rm "$stats"
     done
   done
-  if (( $(tail -n +2 results/largemsg.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+  if (( $(tail -n +2 "$RESULTS/largemsg.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
     echo "largemsg: the checksums differ" >&2
     exit 1
   fi
@@ -154,17 +170,17 @@ largemsg() {
 
 pipeline() {
   local lang cmd out stats run
-  echo "language,run,sum,records_per_sec,peak_rss_kb" > results/pipeline.csv
+  echo "language,run,sum,records_per_sec,peak_rss_kb" > "$RESULTS/pipeline.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" pipeline "$PIPE_RECORDS")
     for run in $(seq "$PIPE_RUNS"); do
       stats=$(mktemp)
       out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/pipeline.csv
+      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/pipeline.csv"
       rm "$stats"
     done
   done
-  if (( $(tail -n +2 results/pipeline.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+  if (( $(tail -n +2 "$RESULTS/pipeline.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
     echo "pipeline: the sums differ" >&2
     exit 1
   fi
@@ -172,17 +188,17 @@ pipeline() {
 
 churn() {
   local lang cmd out stats run
-  echo "language,run,sum,p999_ns,max_ns,peak_rss_kb" > results/churn.csv
+  echo "language,run,sum,p999_ns,max_ns,peak_rss_kb" > "$RESULTS/churn.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" churn "$CHURN_LIVE" "$CHURN_ITERS")
     for run in $(seq "$CHURN_RUNS"); do
       stats=$(mktemp)
       out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out// /,},$(<"$stats")" | tee -a results/churn.csv
+      echo "$lang,$run,${out// /,},$(<"$stats")" | tee -a "$RESULTS/churn.csv"
       rm "$stats"
     done
   done
-  if (( $(tail -n +2 results/churn.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+  if (( $(tail -n +2 "$RESULTS/churn.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
     echo "churn: the checksums differ" >&2
     exit 1
   fi
@@ -190,7 +206,7 @@ churn() {
 
 fairness() {
   local lang cmd out stats run status
-  echo "language,run,sum,p99_ns,p999_ns,max_ns,late_p999_ns,peak_rss_kb" > results/fairness.csv
+  echo "language,run,sum,p99_ns,p999_ns,max_ns,late_p999_ns,peak_rss_kb" > "$RESULTS/fairness.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" fairness "$FAIR_HOGS" "$FAIR_REQUESTS")
     for run in $(seq "$FAIR_RUNS"); do
@@ -199,12 +215,12 @@ fairness() {
       # A starved program can't stop itself, so perl's alarm kills it (macOS has no timeout).
       out=$(timed "$stats" perl -e 'alarm shift; exec @ARGV' "$FAIR_TIMEOUT" $cmd) || status=$?
       if (( status == 142 )); then # 128 + SIGALRM
-        echo "$lang,$run,starved,,,,," | tee -a results/fairness.csv
+        echo "$lang,$run,starved,,,,," | tee -a "$RESULTS/fairness.csv"
       elif (( status != 0 )) || [[ ${out%% *} != $(( FAIR_REQUESTS * (FAIR_REQUESTS + 1) / 2 )) ]]; then
         echo "fairness: $lang failed (status $status, output: $out)" >&2
         exit 1
       else
-        echo "$lang,$run,${out// /,},$(<"$stats")" | tee -a results/fairness.csv
+        echo "$lang,$run,${out// /,},$(<"$stats")" | tee -a "$RESULTS/fairness.csv"
       fi
       rm "$stats"
     done
@@ -215,7 +231,7 @@ fairness() {
 # pinning CPUs, which macOS can't do.
 scaling() {
   local lang cmd out stats run cores
-  echo "language,cores,run,sum,ns,peak_rss_kb" > results/scaling.csv
+  echo "language,cores,run,sum,ns,peak_rss_kb" > "$RESULTS/scaling.csv"
   for lang in elixir inko; do
     for cores in $SCALE_CORES; do
       cmd=$("${lang}_cmd" scaling "$SCALE_TASKS" "$SCALE_ITERS")
@@ -227,12 +243,12 @@ scaling() {
       for run in $(seq "$SCALE_RUNS"); do
         stats=$(mktemp)
         out=$(timed "$stats" $cmd)
-        echo "$lang,$cores,$run,${out/ /,},$(<"$stats")" | tee -a results/scaling.csv
+        echo "$lang,$cores,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/scaling.csv"
         rm "$stats"
       done
     done
   done
-  if (( $(tail -n +2 results/scaling.csv | cut -d, -f4 | sort -u | wc -l) != 1 )); then
+  if (( $(tail -n +2 "$RESULTS/scaling.csv" | cut -d, -f4 | sort -u | wc -l) != 1 )); then
     echo "scaling: the sums differ" >&2
     exit 1
   fi
@@ -242,7 +258,7 @@ scaling() {
 # Steady memory is the resident size read by ps during that idle time.
 memory() {
   local lang cmd dir run job steady sum
-  echo "language,run,sum,steady_rss_kb,peak_rss_kb" > results/memory.csv
+  echo "language,run,sum,steady_rss_kb,peak_rss_kb" > "$RESULTS/memory.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" memory "$MEM_PROCS" "$MEM_INTS")
     for run in $(seq "$MEM_RUNS"); do
@@ -261,11 +277,11 @@ memory() {
       steady=$(ps -o rss= -p "$(<"$dir/pid")" | tr -d ' ')
       wait "$job"
       sum=$(tail -n 1 "$dir/out")
-      echo "$lang,$run,$sum,$steady,$(<"$dir/peak")" | tee -a results/memory.csv
+      echo "$lang,$run,$sum,$steady,$(<"$dir/peak")" | tee -a "$RESULTS/memory.csv"
       rm -r "$dir"
     done
   done
-  if (( $(tail -n +2 results/memory.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+  if (( $(tail -n +2 "$RESULTS/memory.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
     echo "memory: the sums differ" >&2
     exit 1
   fi
@@ -274,20 +290,20 @@ memory() {
 # Every Nth request fails (0: none) and its worker is replaced.
 faults() {
   local lang cmd out stats run every
-  echo "language,every,run,check,requests_per_sec,peak_rss_kb" > results/faults.csv
+  echo "language,every,run,check,requests_per_sec,peak_rss_kb" > "$RESULTS/faults.csv"
   for lang in elixir inko; do
     for every in $FAULT_EVERY; do
       cmd=$("${lang}_cmd" faults "$FAULT_WORKERS" "$FAULT_REQUESTS" "$every")
       for run in $(seq "$FAULT_RUNS"); do
         stats=$(mktemp)
         out=$(timed "$stats" $cmd)
-        echo "$lang,$every,$run,${out/ /,},$(<"$stats")" | tee -a results/faults.csv
+        echo "$lang,$every,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/faults.csv"
         rm "$stats"
       done
     done
   done
   for every in $FAULT_EVERY; do
-    if (( $(awk -F, -v e="$every" '$2 == e {print $4}' results/faults.csv | sort -u | wc -l) != 1 )); then
+    if (( $(awk -F, -v e="$every" '$2 == e {print $4}' "$RESULTS/faults.csv" | sort -u | wc -l) != 1 )); then
       echo "faults: the results differ at every=$every" >&2
       exit 1
     fi
@@ -296,17 +312,17 @@ faults() {
 
 output() {
   local lang cmd out stats run
-  echo "language,run,check,responses_per_sec,peak_rss_kb" > results/output.csv
+  echo "language,run,check,responses_per_sec,peak_rss_kb" > "$RESULTS/output.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" output "$RESP_ROWS" "$RESPONSES")
     for run in $(seq "$RESP_RUNS"); do
       stats=$(mktemp)
       out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a results/output.csv
+      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/output.csv"
       rm "$stats"
     done
   done
-  if (( $(tail -n +2 results/output.csv | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+  if (( $(tail -n +2 "$RESULTS/output.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
     echo "output: the responses differ" >&2
     exit 1
   fi
@@ -315,7 +331,7 @@ output() {
 # Every subscriber replies with the payload size plus its last byte, "x" (120).
 broadcast() {
   local lang bytes cmd out stats run
-  echo "language,bytes,run,check,ns_per_broadcast,peak_rss_kb" > results/broadcast.csv
+  echo "language,bytes,run,check,ns_per_broadcast,peak_rss_kb" > "$RESULTS/broadcast.csv"
   for lang in elixir inko; do
     for bytes in $BCAST_BYTES; do
       cmd=$("${lang}_cmd" broadcast "$BCAST_SUBS" "$bytes" "$BCAST_ROUNDS")
@@ -326,7 +342,7 @@ broadcast() {
           echo "broadcast: wrong sum from $lang at $bytes bytes: $out" >&2
           exit 1
         fi
-        echo "$lang,$bytes,$run,${out/ /,},$(<"$stats")" | tee -a results/broadcast.csv
+        echo "$lang,$bytes,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/broadcast.csv"
         rm "$stats"
       done
     done
@@ -366,7 +382,7 @@ http() {
   fi
   trap http_stop EXIT
   trap 'exit 130' INT TERM
-  echo "language,connections,run,mode,requests_per_sec,p50_ms,p99_ms,p999_ms,failed,peak_rss_kb" > results/http.csv
+  echo "language,connections,run,mode,requests_per_sec,p50_ms,p99_ms,p999_ms,failed,peak_rss_kb" > "$RESULTS/http.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" http "$HTTP_PORT")
     for conns in $HTTP_CONNS; do
@@ -410,7 +426,7 @@ http() {
           http_stop
           wait "$job" || true # it was killed
           # GNU time adds a line about the signal before the number.
-          echo "$lang,$conns,$run,$mode,$row,$(tail -n 1 "$http_dir/peak")" | tee -a results/http.csv
+          echo "$lang,$conns,$run,$mode,$row,$(tail -n 1 "$http_dir/peak")" | tee -a "$RESULTS/http.csv"
           rm -r "$http_dir"
         done
       done
@@ -440,7 +456,7 @@ connections() {
     echo "connections: something is already listening on port $HTTP_PORT" >&2
     exit 1
   fi
-  echo "language,connections,run,check,connected,p50_ms,p99_ms,p999_ms,failed,steady_rss_kb,peak_rss_kb" > results/connections.csv
+  echo "language,connections,run,check,connected,p50_ms,p99_ms,p999_ms,failed,steady_rss_kb,peak_rss_kb" > "$RESULTS/connections.csv"
   for lang in elixir inko; do
     server=$("${lang}_cmd" connections "$HTTP_PORT")
     for conns in $CONN_STEPS; do
@@ -485,7 +501,7 @@ connections() {
         fi
         http_stop
         wait "$job" || true # it was killed
-        echo "$lang,$conns,$run,$sum,$connected,$p50,$p99,$p999,$failed,$steady,$(tail -n 1 "$http_dir/peak")" | tee -a results/connections.csv
+        echo "$lang,$conns,$run,$sum,$connected,$p50,$p99,$p999,$failed,$steady,$(tail -n 1 "$http_dir/peak")" | tee -a "$RESULTS/connections.csv"
         rm -r "$http_dir"
       done
     done
