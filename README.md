@@ -18,7 +18,7 @@ The same programs written in both languages, compared on speed, latency and memo
 | 12 | [Many connections](docs/many-connections.md) | Many WebSocket or TCP clients are held open at once | Max connections, latency, memory | Elixir: all of 100,000, p99 about 2.3 ms, about 1.74 GiB<br>Inko: all of 100,000, p99 about 2.1 ms, **about 1.54 GiB**<br><br>Same p99; 🦜 Inko 1.1x less memory at 100k, 8x less at 1k. No maximum found |
 | 13 | [Building output](docs/building-output.md) | Large responses are assembled from many small strings | Throughput, allocations (as peak memory) | Elixir: **about 319 responses/s**, about 86 MiB<br>Inko: about 286 responses/s, **about 4.4 MiB**<br><br>💧 Elixir 1.1x faster; 🦜 Inko 19x less memory |
 | 14 | [HTTP + JSON](docs/http-json.md) | An HTTP server parses, computes and responds under load | Requests per second, latency | <table><tr><th>Measure</th><th>Elixir</th><th>Inko</th></tr><tr><td>Req/s, 256 connections</td><td>about 58k</td><td><b>about 62k</b></td></tr><tr><td>p99 at 17k req/s</td><td>1.6 ms</td><td><b>1.2 ms</b></td></tr><tr><td>Memory</td><td>about 133 MiB</td><td><b>about 9 MiB</b></td></tr></table><table><tr><th>Measure</th><th>Result</th></tr><tr><td>Speed, 256 connections</td><td>🦜 Inko 1.07x faster</td></tr><tr><td>Speed, 8 connections</td><td>💧 Elixir 1.1x faster</td></tr><tr><td>Memory</td><td>🦜 Inko 15x less</td></tr></table> |
-| 15 | [Fault recovery](docs/fault-recovery.md) | Failures are injected while requests are being served | Throughput during failures | Elixir: **about 905k req/s at 10% failures**, about 1.06M with none, about 78 MiB<br>Inko: about 332k req/s at 10% failures, about 345k with none, **about 6.6 MiB**<br><br>💧 Elixir 2.7x faster at 10% failures; 🦜 Inko 12x less memory. An Inko panic would still end the program |
+| 15 | [Fault recovery](docs/fault-recovery.md) | Failures are injected while requests are being served | Throughput during failures | Elixir: **about 905k req/s at 10% failures**, about 1.06M with none, about 78 MiB<br>Inko: about 332k req/s at 10% failures, about 345k with none, **about 6.6 MiB**<br><br>💧 Elixir 2.7x faster at 10% failures; 🦜 Inko 12x less memory. An Inko panic would still end the program<br><br>On macOS (M1): Elixir **about 888k req/s at 10% failures**, about 937k with none, about 87 MiB<br>Inko about 285k req/s at 10% failures, about 275k with none, **about 16 MiB**<br><br>💧 Elixir 3.1x faster at 10% failures; 🦜 Inko 5.6x less memory |
 
 ## About the results
 
@@ -26,7 +26,7 @@ The same programs written in both languages, compared on speed, latency and memo
 | Machine | CPU | Memory | OS |
 |---|---|---|---|
 | Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 |
-| macOS | not recorded | not recorded | macOS |
+| macOS | Apple M1 (8 cores: 4 performance, 4 efficiency) | 8 GiB | macOS 27.0.1 |
 
 
 ### Tool versions
