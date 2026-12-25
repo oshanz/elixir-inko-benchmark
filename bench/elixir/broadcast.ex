@@ -3,6 +3,8 @@ defmodule Bench.Broadcast do
     [subs, bytes, rounds] = Enum.map(:init.get_plain_arguments(), &List.to_integer/1)
     pids = for _ <- 1..subs, do: spawn(fn -> subscribe(<<>>) end)
     payload = :binary.copy("x", bytes)
+    # One untimed round, so that first-run setup is not measured.
+    publish(pids, payload, subs, 1, 0)
     start = System.monotonic_time(:nanosecond)
 
     sum = publish(pids, payload, subs, rounds, 0)

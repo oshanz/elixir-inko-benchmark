@@ -25,7 +25,7 @@ These cost a compile cycle each but are not limitations.
 - `for b in text.to_byte_array.iter` compiles but panics at runtime (the temporary array is dropped while the iterator borrows it). Store the array in a variable first.
 - `Result[Int, String]` can't be sent to another process as written; `uni Result[Int, String]` with `recover` can.
 - A `Channel` can only be given to another process as `recover chan.clone`.
-- `Channel.receive` is a round trip to the channel's own process. Collecting 10,000 replies one `receive` at a time made `broadcast` about 6 times slower than counting them in a collector process.
+- `Channel.receive` is a round trip to the channel's own process. Collecting 10,000 replies one `receive` at a time made `broadcast` about 6 times slower than counting them in a collector process when receiving in `Main`, and about 3 times slower from an ordinary process.
 - `next` is a keyword, so it can't name a field or argument.
 - `Float.round` requires a number of decimals.
 

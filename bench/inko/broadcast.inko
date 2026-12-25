@@ -4,7 +4,7 @@ import std.sync (Channel)
 import std.time (Instant)
 
 # Counts one round's replies, then wakes the publisher. A Channel per reply was
-# about 6 times slower here: each receive is a round trip to another process.
+# about 3 to 6 times slower here: each receive is a round trip to another process.
 type async Collector {
   let @subs: Int
   let @done: Channel[Int]
@@ -52,6 +52,11 @@ type async Main {
     }
 
     let payload = 'x'.repeat(bytes)
+
+    # One untimed round, so that creating the process stacks is not measured.
+    for subscriber in subscribers.iter { subscriber.deliver(payload) }
+    let warmup = done.receive
+
     let start = Instant.new
     let mut sum = 0
 
@@ -64,6 +69,6 @@ type async Main {
 
     let ns = start.elapsed.to_nanos / rounds
 
-    Stdout.new.print('${sum} ${ns}')
+    Stdout.new.print('${sum - warmup} ${ns}')
   }
 }
