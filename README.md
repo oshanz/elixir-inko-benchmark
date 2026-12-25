@@ -14,7 +14,7 @@
 | 12 | Many connections | Hold many WebSocket or TCP clients | Max connections, latency, memory |  |  |  |
 | 13 | Building output | Assemble large responses from many small strings | Throughput, allocations |  |  |  |
 | 14 | HTTP + JSON | Parse, compute and respond under load | Requests per second, latency |  |  |  |
-| 15 | Fault recovery | Inject failures under load | Throughput during failures |  |  |  |
+| 15 | [Fault recovery](docs/fault-recovery.md) | Inject failures under load | Throughput during failures | **about 905k req/s at 10% failures**<br>about 1.06M with none<br>about 78 MiB | about 332k req/s at 10% failures<br>about 345k with none<br>**about 6.6 MiB** | Elixir 2.7x faster at 10% failures; Inko 12x less memory. An Inko panic would still end the program |
 
 ## About the results
 
@@ -29,6 +29,8 @@ The fairness row was measured on 2026-12-25 on the Linux machine above (Ryzen 5 
 The parallel-scaling row was measured on 2026-12-25 on the Linux machine above: 64 processes of 40,000,000 integer steps each, mean of 5 runs, timed inside the program (no runtime startup). Memory is on 8 threads.
 
 The memory-footprint row was measured on 2026-12-25 on the Linux machine above: 100,000 processes, each holding 100 integers, mean of 5 runs. Steady memory is the resident size read with `ps` while every process is idle; peak is the peak RSS of the whole run.
+
+The fault-recovery row was measured on 2026-12-25 on the Linux machine above: 100 workers, 1,000,000 requests, mean of 5 runs, timed inside the program (no runtime startup). Memory is peak RSS at 10% failures.
 
 These are preliminary: the CPU governor was `schedutil`, not `performance`, and the machine was not idle. Elixir times include about 0.14 s of BEAM startup.
 
@@ -45,12 +47,12 @@ Speedup is the time on 1 core divided by the time on N cores; per core is that d
 
 ## Running
 
-Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring), 1 (spawn), 6 (parallel scaling), 10 (fairness) and 8 (memory footprint) are implemented. Tool versions are pinned in `mise.toml`.
+Cases 9 (startup), 7 (allocation churn), 5 (CPU-bound), 4 (data pipeline), 3 (large messages), 2 (ring), 1 (spawn), 6 (parallel scaling), 10 (fairness), 8 (memory footprint) and 15 (fault recovery) are implemented. Tool versions are pinned in `mise.toml`.
 
 ```sh
 mise install
 ./run.sh            # everything
-./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory
+./run.sh cpu        # or: startup, ring, spawn, largemsg, pipeline, churn, fairness, scaling, memory, faults
 NBODY=1000000 ./run.sh cpu
 ```
 

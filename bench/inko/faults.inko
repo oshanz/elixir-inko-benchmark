@@ -1,0 +1,120 @@
+import std.env
+import std.stdio (Stdout)
+import std.sync (Future, Promise)
+import std.time (Instant)
+
+type async Worker {
+  let @dispatcher: Dispatcher
+  let @every: Int
+  let mut @state: Array[Int]
+
+  fn async mut build {
+    let mut i = 1
+
+    while i <= 100 {
+      @state.push(i)
+      i += 1
+    }
+  }
+
+  fn async request(id: Int) {
+    if @every > 0 and (id % @every) == 0 {
+      @dispatcher.done(self, recover Result.Error('injected'))
+      return
+    }
+
+    let mut acc = id
+
+    for v in @state.iter { acc = ((acc * 31) + v) % 1000003 }
+
+    @dispatcher.done(self, recover Result.Ok(acc))
+  }
+}
+
+type async Dispatcher {
+  let @requests: Int
+  let @every: Int
+  let mut @next: Int
+  let mut @done: Int
+  let mut @sum: Int
+  let mut @failures: Int
+  let mut @finished: Option[uni Promise[String]]
+
+  fn async mut run(workers: Int, finished: uni Promise[String]) {
+    @finished = Option.Some(finished)
+
+    let mut i = 0
+
+    while i < workers {
+      send(start_worker)
+      i += 1
+    }
+  }
+
+  # Each worker has at most one request at a time.
+  fn async mut done(worker: Worker, result: uni Result[Int, String]) {
+    @done += 1
+
+    match result {
+      case Ok(value) -> {
+        @sum += value
+        send(worker)
+      }
+      # The failed worker is dropped here and a new one takes its place.
+      case Error(_) -> {
+        @failures += 1
+        send(start_worker)
+      }
+    }
+
+    if @done == @requests {
+      match @finished := Option.None {
+        case Some(p) -> p.set(recover '${@sum}-${@failures}')
+        case _ -> {}
+      }
+    }
+  }
+
+  fn mut send(worker: Worker) {
+    if @next <= @requests {
+      worker.request(@next)
+      @next += 1
+    }
+  }
+
+  fn start_worker -> Worker {
+    let worker = Worker(dispatcher: self, every: @every, state: recover [])
+
+    worker.build
+    worker
+  }
+}
+
+type async Main {
+  fn async main {
+    let workers = Int.parse(env.arguments.get(0).or_panic, base: 10).get
+    let requests = Int.parse(env.arguments.get(1).or_panic, base: 10).get
+    let every = Int.parse(env.arguments.get(2).or_panic, base: 10).get
+    let start = Instant.new
+    let dispatcher = Dispatcher(
+      requests: requests,
+      every: every,
+      next: 1,
+      done: 0,
+      sum: 0,
+      failures: 0,
+      finished: recover Option.None,
+    )
+
+    match Future.new {
+      case (future, promise) -> {
+        dispatcher.run(workers, promise)
+
+        let check = future.get
+        let rate = requests * 1000000000 / start.elapsed.to_nanos
+
+        Stdout.new.print('${check} ${rate}')
+      }
+    }
+  }
+}

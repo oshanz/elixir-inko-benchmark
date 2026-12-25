@@ -11,6 +11,7 @@ Found while writing the benchmarks with Inko 0.22.0 (from 2026-12-24).
 | Busy processes can starve the shared run queue: a preempted process goes back on its thread's own queue, which is served before the shared one | In `fairness`, 11 hogs on 12 threads work and 12 or more starve a sleeping `Main`. With 48 hogs spawned by `Main`, 11 or 12 ever started; spawned by another process, 45 or 46 did. Explanation from reading the 0.22.0 runtime (`rt/src/scheduler/process.rs`) | None used; the case reports `starved` |
 | `sleep` of 1 ms woke about 10 ms late on idle Linux | A 1 ms request schedule went out in bursts | None; latency is measured from the due time |
 | Each live process keeps its own stack memory | In `memory`, 100,000 idle processes with no state used about 814 MiB, roughly 8 KiB each. `/proc/<pid>/smaps` showed one 4 KiB private page and one 4 KiB stack page per process. From the 0.22.0 source: each process gets a 1 MiB mapping with a guard page (`rt/src/stack.rs`), and only touched pages count. The source also notes that many processes may need a higher memory map limit; this machine's `vm.max_map_count` is 1048576, and lower limits were not tested | None |
+| A panic in any process exits the whole program (`rt/src/runtime/process.rs` in 0.22.0) | One process can't crash and be replaced, so `faults` can only recover from errors returned as values | Return a `Result` for failures that are expected |
 | `Option[Node]` is not sendable as written, where `Node` is a process type | The compiler rejects storing it in a process field, even `Option.None` | Wrap it: `recover Option.Some(node)` |
 
 ## Smaller surprises
@@ -19,6 +20,7 @@ These cost a compile cycle each but are not limitations.
 
 - `Array.get` and `get_mut` return a `Result`, while `Int.parse` returns an `Option`.
 - `Option` has no `or_panic`; we used `get`.
+- `Result[Int, String]` can't be sent to another process as written; `uni Result[Int, String]` with `recover` can.
 - `next` is a keyword, so it can't name a field or argument.
 - `Float.round` requires a number of decimals.
 
@@ -33,6 +35,7 @@ One preliminary run, with sizes and machine details in the [README](../README.md
 | parsing, run time | 1.4 times slower |
 | fairness, 100 hogs | no result within 60 s |
 | memory footprint, 100,000 live processes | 2.4 times more memory |
+| fault recovery, requests per second | 2.7 times lower at 10% failures, 3.1 times lower with none |
 | parallel scaling, speedup on 8 threads | 5.1x against 6.0x (run time was still 3.4 times lower) |
 
 Inko was faster on startup, n-body, spectral-norm and parallel scaling, and used less peak memory in every other case that finished.

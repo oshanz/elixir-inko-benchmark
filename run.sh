@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|all]
+# Usage: ./run.sh [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|all]
 # Sizes can be overridden, e.g. NBODY=1000000 ./run.sh cpu
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -16,6 +16,7 @@ eval "$(mise env -s bash)"
 : "${FAIR_TIMEOUT:=$(( (FAIR_REQUESTS / 1000) + 50 ))}"
 : "${SCALE_TASKS:=64}" "${SCALE_ITERS:=40000000}" "${SCALE_CORES:=1 2 4 8}" "${SCALE_RUNS:=5}"
 : "${MEM_PROCS:=100000}" "${MEM_INTS:=100}" "${MEM_RUNS:=5}"
+: "${FAULT_WORKERS:=100}" "${FAULT_REQUESTS:=1000000}" "${FAULT_EVERY:=0 1000 100 10}" "${FAULT_RUNS:=5}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
@@ -241,6 +242,29 @@ memory() {
   fi
 }
 
+# Every Nth request fails (0: none) and its worker is replaced.
+faults() {
+  local lang cmd out stats run every
+  echo "language,every,run,check,requests_per_sec,peak_rss_kb" > results/faults.csv
+  for lang in elixir inko; do
+    for every in $FAULT_EVERY; do
+      cmd=$("${lang}_cmd" faults "$FAULT_WORKERS" "$FAULT_REQUESTS" "$every")
+      for run in $(seq "$FAULT_RUNS"); do
+        stats=$(mktemp)
+        out=$(timed "$stats" $cmd)
+        echo "$lang,$every,$run,${out/ /,},$(<"$stats")" | tee -a results/faults.csv
+        rm "$stats"
+      done
+    done
+  done
+  for every in $FAULT_EVERY; do
+    if (( $(awk -F, -v e="$every" '$2 == e {print $4}' results/faults.csv | sort -u | wc -l) != 1 )); then
+      echo "faults: the results differ at every=$every" >&2
+      exit 1
+    fi
+  done
+}
+
 case "${1:-all}" in
   startup) build; bench startup ;;
   cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
@@ -252,6 +276,7 @@ case "${1:-all}" in
   fairness) build; fairness ;;
   scaling) build; scaling ;;
   memory) build; memory ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory ;;
-  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|all]" >&2; exit 1 ;;
+  faults) build; faults ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults ;;
+  *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|all]" >&2; exit 1 ;;
 esac
