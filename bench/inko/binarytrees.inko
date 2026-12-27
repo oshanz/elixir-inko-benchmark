@@ -1,28 +1,29 @@
 import std.env
 import std.stdio (Stdout)
 
-type enum Tree {
-  case Node(Tree, Tree)
-  case Leaf
+# A leaf is `Option.None`, which costs no allocation, like Elixir's `nil`.
+type Node {
+  let @left: Option[Node]
+  let @right: Option[Node]
+}
 
-  fn static make(depth: Int) -> Tree {
-    if depth == 0 { return Tree.Leaf }
+fn make(depth: Int) -> Option[Node] {
+  if depth == 0 { return Option.None }
 
-    Tree.Node(Tree.make(depth - 1), Tree.make(depth - 1))
-  }
+  Option.Some(Node(left: make(depth - 1), right: make(depth - 1)))
+}
 
-  fn check -> Int {
-    match self {
-      case Node(l, r) -> 1 + l.check + r.check
-      case Leaf -> 1
-    }
+fn check(tree: ref Option[Node]) -> Int {
+  match tree {
+    case Some(node) -> 1 + check(node.left) + check(node.right)
+    case None -> 1
   }
 }
 
 type async Main {
   fn async main {
     let max = Int.parse(env.arguments.get(0).or_panic, base: 10).get
-    let long_lived = Tree.make(max)
+    let long_lived = make(max)
     let mut total = 0
     let mut depth = 4
 
@@ -30,13 +31,13 @@ type async Main {
       let mut i = 1 << (max - depth + 4)
 
       while i > 0 {
-        total += Tree.make(depth).check
+        total += check(make(depth))
         i -= 1
       }
 
       depth += 2
     }
 
-    Stdout.new.print((total + long_lived.check).to_string)
+    Stdout.new.print((total + check(long_lived)).to_string)
   }
 }

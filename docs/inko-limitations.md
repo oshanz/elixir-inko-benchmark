@@ -37,7 +37,7 @@ Means of repeated runs, with sizes and machine details on the per-case pages lin
 | Case | Inko compared with Elixir |
 |---|---|
 | Ring, messages per second | about 5.5 times lower |
-| binary-trees, run time | 4.5 times slower |
+| binary-trees, run time | 2.7 times slower |
 | parsing, run time | 1.4 times slower |
 | building output, responses per second | about 1.1 times lower (peak memory was 19 times lower) |
 | HTTP + JSON, requests per second | about the same: 1.1 times lower on 8 connections, 1.07 times higher on 256 |
