@@ -128,94 +128,54 @@ timed() { # statsfile cmd...
   fi
 }
 
-spawn() {
-  local lang cmd out stats run
-  echo "language,run,sum,spawns_per_sec,peak_rss_kb" > "$RESULTS/spawn.csv"
+# Runs a self-timed program in both languages, saving its output and peak RSS per
+# run. The first value it prints must be the same in every run.
+selftimed() { # name runs columns message args...
+  local name=$1 runs=$2 columns=$3 message=$4 lang cmd out stats run
+  shift 4
+  local csv="$RESULTS/$name.csv"
+  echo "language,run,$columns,peak_rss_kb" > "$csv"
   for lang in elixir inko; do
-    cmd=$("${lang}_cmd" spawn "$SPAWNS")
-    for run in $(seq "$SPAWN_RUNS"); do
+    cmd=$("${lang}_cmd" "$name" "$@")
+    for run in $(seq "$runs"); do
       stats=$(mktemp)
       out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/spawn.csv"
+      echo "$lang,$run,${out// /,},$(<"$stats")" | tee -a "$csv"
       rm "$stats"
     done
   done
-  if (( $(tail -n +2 "$RESULTS/spawn.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
-    echo "spawn: the reply sums differ" >&2
+  if (( $(tail -n +2 "$csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
+    echo "$name: $message" >&2
     exit 1
   fi
+}
+
+spawn() {
+  selftimed spawn "$SPAWN_RUNS" sum,spawns_per_sec "the reply sums differ" "$SPAWNS"
 }
 
 ring() {
-  local lang cmd out stats
-  echo "language,run,final_node,messages_per_sec,peak_rss_kb" > "$RESULTS/ring.csv"
-  for lang in elixir inko; do
-    cmd=$("${lang}_cmd" ring "$PROCS" "$HOPS")
-    for run in $(seq "$RING_RUNS"); do
-      stats=$(mktemp)
-      out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/ring.csv"
-      rm "$stats"
-    done
-  done
-  if (( $(tail -n +2 "$RESULTS/ring.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
-    echo "ring: the token stopped on different nodes" >&2
-    exit 1
-  fi
+  selftimed ring "$RING_RUNS" final_node,messages_per_sec \
+    "the token stopped on different nodes" "$PROCS" "$HOPS"
 }
 
 largemsg() {
-  local lang cmd out stats run
-  echo "language,run,sum,messages_per_sec,peak_rss_kb" > "$RESULTS/largemsg.csv"
-  for lang in elixir inko; do
-    cmd=$("${lang}_cmd" largemsg "$MSG_ROWS" "$MSG_COLS" "$MSG_HOPS")
-    for run in $(seq "$MSG_RUNS"); do
-      stats=$(mktemp)
-      out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/largemsg.csv"
-      rm "$stats"
-    done
-  done
-  if (( $(tail -n +2 "$RESULTS/largemsg.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
-    echo "largemsg: the checksums differ" >&2
-    exit 1
-  fi
+  selftimed largemsg "$MSG_RUNS" sum,messages_per_sec "the checksums differ" \
+    "$MSG_ROWS" "$MSG_COLS" "$MSG_HOPS"
 }
 
 pipeline() {
-  local lang cmd out stats run
-  echo "language,run,sum,records_per_sec,peak_rss_kb" > "$RESULTS/pipeline.csv"
-  for lang in elixir inko; do
-    cmd=$("${lang}_cmd" pipeline "$PIPE_RECORDS")
-    for run in $(seq "$PIPE_RUNS"); do
-      stats=$(mktemp)
-      out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/pipeline.csv"
-      rm "$stats"
-    done
-  done
-  if (( $(tail -n +2 "$RESULTS/pipeline.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
-    echo "pipeline: the sums differ" >&2
-    exit 1
-  fi
+  selftimed pipeline "$PIPE_RUNS" sum,records_per_sec "the sums differ" "$PIPE_RECORDS"
 }
 
 churn() {
-  local lang cmd out stats run
-  echo "language,run,sum,p999_ns,max_ns,peak_rss_kb" > "$RESULTS/churn.csv"
-  for lang in elixir inko; do
-    cmd=$("${lang}_cmd" churn "$CHURN_LIVE" "$CHURN_ITERS")
-    for run in $(seq "$CHURN_RUNS"); do
-      stats=$(mktemp)
-      out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out// /,},$(<"$stats")" | tee -a "$RESULTS/churn.csv"
-      rm "$stats"
-    done
-  done
-  if (( $(tail -n +2 "$RESULTS/churn.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
-    echo "churn: the checksums differ" >&2
-    exit 1
-  fi
+  selftimed churn "$CHURN_RUNS" sum,p999_ns,max_ns "the checksums differ" \
+    "$CHURN_LIVE" "$CHURN_ITERS"
+}
+
+output() {
+  selftimed output "$RESP_RUNS" check,responses_per_sec "the responses differ" \
+    "$RESP_ROWS" "$RESPONSES"
 }
 
 fairness() {
@@ -322,24 +282,6 @@ faults() {
       exit 1
     fi
   done
-}
-
-output() {
-  local lang cmd out stats run
-  echo "language,run,check,responses_per_sec,peak_rss_kb" > "$RESULTS/output.csv"
-  for lang in elixir inko; do
-    cmd=$("${lang}_cmd" output "$RESP_ROWS" "$RESPONSES")
-    for run in $(seq "$RESP_RUNS"); do
-      stats=$(mktemp)
-      out=$(timed "$stats" $cmd)
-      echo "$lang,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/output.csv"
-      rm "$stats"
-    done
-  done
-  if (( $(tail -n +2 "$RESULTS/output.csv" | cut -d, -f3 | sort -u | wc -l) != 1 )); then
-    echo "output: the responses differ" >&2
-    exit 1
-  fi
 }
 
 # Every subscriber replies with the payload size plus its last byte, "x" (120).
