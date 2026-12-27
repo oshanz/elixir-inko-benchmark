@@ -149,7 +149,7 @@ defmodule Bench.Connclient do
   end
 
   # In milliseconds.
-  defp at({}, _permille), do: ""
+  defp at({}, _permille), do: "-"
 
   defp at(sorted, permille) do
     n = tuple_size(sorted)
