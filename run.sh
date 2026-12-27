@@ -201,27 +201,38 @@ fairness() {
   done
 }
 
-# Cores are limited through each runtime's scheduler thread count, not by
-# pinning CPUs, which macOS can't do.
-scaling() {
-  local lang cmd out stats run cores
-  echo "language,cores,run,sum,ns,peak_rss_kb" > "$RESULTS/scaling.csv"
+# Like selftimed, but over a list of settings. "command lang setting" prints the
+# command to run. Each case checks the answers in the CSV afterwards.
+matrix() { # name runs columns settings command
+  local name=$1 runs=$2 columns=$3 settings=$4 command=$5 lang setting cmd out stats run
+  local csv="$RESULTS/$name.csv"
+  echo "language,$columns,peak_rss_kb" > "$csv"
   for lang in elixir inko; do
-    for cores in $SCALE_CORES; do
-      cmd=$("${lang}_cmd" scaling "$SCALE_TASKS" "$SCALE_ITERS")
-      if [[ $lang == elixir ]]; then
-        cmd="erl +S $cores:$cores ${cmd#erl }"
-      else
-        cmd="env INKO_PROCESS_THREADS=$cores $cmd"
-      fi
-      for run in $(seq "$SCALE_RUNS"); do
+    for setting in $settings; do
+      cmd=$("$command" "$lang" "$setting")
+      for run in $(seq "$runs"); do
         stats=$(mktemp)
         out=$(timed "$stats" $cmd)
-        echo "$lang,$cores,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/scaling.csv"
+        echo "$lang,$setting,$run,${out// /,},$(<"$stats")" | tee -a "$csv"
         rm "$stats"
       done
     done
   done
+}
+
+# Cores are limited through each runtime's scheduler thread count, not by
+# pinning CPUs, which macOS can't do.
+scaling_cmd() { # lang cores
+  local cmd; cmd=$("$1_cmd" scaling "$SCALE_TASKS" "$SCALE_ITERS")
+  if [[ $1 == elixir ]]; then
+    echo "erl +S $2:$2 ${cmd#erl }"
+  else
+    echo "env INKO_PROCESS_THREADS=$2 $cmd"
+  fi
+}
+
+scaling() {
+  matrix scaling "$SCALE_RUNS" cores,run,sum,ns "$SCALE_CORES" scaling_cmd
   if (( $(tail -n +2 "$RESULTS/scaling.csv" | cut -d, -f4 | sort -u | wc -l) != 1 )); then
     echo "scaling: the sums differ" >&2
     exit 1
@@ -262,20 +273,13 @@ memory() {
 }
 
 # Every Nth request fails (0: none) and its worker is replaced.
+faults_cmd() { # lang every
+  "$1_cmd" faults "$FAULT_WORKERS" "$FAULT_REQUESTS" "$2"
+}
+
 faults() {
-  local lang cmd out stats run every
-  echo "language,every,run,check,requests_per_sec,peak_rss_kb" > "$RESULTS/faults.csv"
-  for lang in elixir inko; do
-    for every in $FAULT_EVERY; do
-      cmd=$("${lang}_cmd" faults "$FAULT_WORKERS" "$FAULT_REQUESTS" "$every")
-      for run in $(seq "$FAULT_RUNS"); do
-        stats=$(mktemp)
-        out=$(timed "$stats" $cmd)
-        echo "$lang,$every,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/faults.csv"
-        rm "$stats"
-      done
-    done
-  done
+  local every
+  matrix faults "$FAULT_RUNS" every,run,check,requests_per_sec "$FAULT_EVERY" faults_cmd
   for every in $FAULT_EVERY; do
     if (( $(awk -F, -v e="$every" '$2 == e {print $4}' "$RESULTS/faults.csv" | sort -u | wc -l) != 1 )); then
       echo "faults: the results differ at every=$every" >&2
@@ -285,24 +289,17 @@ faults() {
 }
 
 # Every subscriber replies with the payload size plus its last byte, "x" (120).
+broadcast_cmd() { # lang bytes
+  "$1_cmd" broadcast "$BCAST_SUBS" "$2" "$BCAST_ROUNDS"
+}
+
 broadcast() {
-  local lang bytes cmd out stats run
-  echo "language,bytes,run,check,ns_per_broadcast,peak_rss_kb" > "$RESULTS/broadcast.csv"
-  for lang in elixir inko; do
-    for bytes in $BCAST_BYTES; do
-      cmd=$("${lang}_cmd" broadcast "$BCAST_SUBS" "$bytes" "$BCAST_ROUNDS")
-      for run in $(seq "$BCAST_RUNS"); do
-        stats=$(mktemp)
-        out=$(timed "$stats" $cmd)
-        if [[ ${out%% *} != $(( BCAST_SUBS * BCAST_ROUNDS * (bytes + 120) )) ]]; then
-          echo "broadcast: wrong sum from $lang at $bytes bytes: $out" >&2
-          exit 1
-        fi
-        echo "$lang,$bytes,$run,${out/ /,},$(<"$stats")" | tee -a "$RESULTS/broadcast.csv"
-        rm "$stats"
-      done
-    done
-  done
+  matrix broadcast "$BCAST_RUNS" bytes,run,check,ns_per_broadcast "$BCAST_BYTES" broadcast_cmd
+  if ! awk -F, -v n="$(( BCAST_SUBS * BCAST_ROUNDS ))" \
+    'NR > 1 && $4 != n * ($2 + 120) {print "broadcast: wrong sum: " $0; bad = 1} END {exit bad}' \
+    "$RESULTS/broadcast.csv" >&2; then
+    exit 1
+  fi
 }
 
 # The server is under test and oha, on the same machine, is the load. "max"
@@ -325,31 +322,37 @@ http_stop() {
   fi
 }
 
+port_free() { # case
+  local status=0
+  curl -s -o /dev/null -m 5 "http://127.0.0.1:$HTTP_PORT/" || status=$?
+  if (( status != 7 )); then # 7: connection refused
+    echo "$1: something is already listening on port $HTTP_PORT" >&2
+    exit 1
+  fi
+}
+
 http_reply() {
   curl -s -m 5 -H 'content-type: application/json' -d @bench/http_deps/request.json \
     "http://127.0.0.1:$HTTP_PORT/orders"
 }
 
 http() {
-  local lang cmd conns run mode job reply row status i args
+  local lang cmd conns run mode job reply row i args
   # 256 connections need more open files than macOS allows by default.
   if [[ $(ulimit -n) != unlimited ]] && (( $(ulimit -n) < 4096 )); then
     ulimit -n 4096 || { echo "http: cannot raise the open file limit to 4096" >&2; exit 1; }
   fi
   trap http_stop EXIT
   trap 'exit 130' INT TERM
+  # Before the results file is overwritten.
+  port_free http
   echo "language,connections,run,mode,requests_per_sec,p50_ms,p99_ms,p999_ms,failed,peak_rss_kb" > "$RESULTS/http.csv"
   for lang in elixir inko; do
     cmd=$("${lang}_cmd" http "$HTTP_PORT")
     for conns in $HTTP_CONNS; do
       for run in $(seq "$HTTP_RUNS"); do
         for mode in max rate; do
-          status=0
-          curl -s -o /dev/null -m 5 "http://127.0.0.1:$HTTP_PORT/" || status=$?
-          if (( status != 7 )); then # 7: connection refused
-            echo "http: something is already listening on port $HTTP_PORT" >&2
-            exit 1
-          fi
+          port_free http
           http_dir=$(mktemp -d)
           # sh records its pid and then becomes the server.
           timed "$http_dir/peak" sh -c 'echo $$ > "$0"; exec "$@"' "$http_dir/pid" $cmd > "$http_dir/out" 2>&1 &
@@ -406,24 +409,14 @@ connections() {
   trap http_stop EXIT
   trap 'exit 130' INT TERM
   # Before the results file is overwritten.
-  status=0
-  curl -s -o /dev/null -m 5 "http://127.0.0.1:$HTTP_PORT/" || status=$?
-  if (( status != 7 )); then
-    echo "connections: something is already listening on port $HTTP_PORT" >&2
-    exit 1
-  fi
+  port_free connections
   echo "language,connections,run,check,connected,p50_ms,p99_ms,p999_ms,failed,steady_rss_kb,peak_rss_kb" > "$RESULTS/connections.csv"
   for lang in elixir inko; do
     server=$("${lang}_cmd" connections "$HTTP_PORT")
     for conns in $CONN_STEPS; do
       client=$(elixir_cmd connclient "$HTTP_PORT" "$conns" "$CONN_SETTLE" "$CONN_RATE" "$CONN_SECS")
       for run in $(seq "$CONN_RUNS"); do
-        status=0
-        curl -s -o /dev/null -m 5 "http://127.0.0.1:$HTTP_PORT/" || status=$?
-        if (( status != 7 )); then # 7: connection refused
-          echo "connections: something is already listening on port $HTTP_PORT" >&2
-          exit 1
-        fi
+        port_free connections
         http_dir=$(mktemp -d)
         # sh records its pid and then becomes the server.
         timed "$http_dir/peak" sh -c 'echo $$ > "$0"; exec "$@"' "$http_dir/pid" $server > "$http_dir/out" 2>&1 &

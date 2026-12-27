@@ -106,7 +106,10 @@ defmodule Bench.Connclient do
 
           send(main, {:echoed, seq, now() - due})
         else
-          _ -> send(main, :failed)
+          _ ->
+            # A late reply would be read as the next message's echo.
+            :gen_tcp.close(socket)
+            send(main, :failed)
         end
     end
 

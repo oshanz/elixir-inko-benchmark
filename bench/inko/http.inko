@@ -1,6 +1,5 @@
 import std.env
 import std.json (Json)
-import std.net.http (Method)
 import std.net.http.server (Handle, Request, Response, Server)
 import std.net.ip (IpAddress)
 
