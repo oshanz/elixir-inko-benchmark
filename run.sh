@@ -150,6 +150,13 @@ selftimed() { # name runs columns message args...
   fi
 }
 
+cpu() {
+  bench nbody "$NBODY"
+  bench spectralnorm "$SPECTRAL"
+  bench binarytrees "$TREES"
+  bench parsing "$PARSE"
+}
+
 spawn() {
   selftimed spawn "$SPAWN_RUNS" sum,spawns_per_sec "the reply sums differ" "$SPAWNS"
 }
@@ -459,7 +466,7 @@ connections() {
 
 case "${1:-all}" in
   startup) build; bench startup ;;
-  cpu) build; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE" ;;
+  cpu) build; cpu ;;
   ring) build; ring ;;
   spawn) build; spawn ;;
   largemsg) build; largemsg ;;
@@ -473,6 +480,6 @@ case "${1:-all}" in
   broadcast) build; broadcast ;;
   http) build; http ;;
   connections) build; connections ;;
-  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http; connections; broadcast ;;
+  all) build; bench startup; cpu; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http; connections; broadcast ;;
   *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|connections|broadcast|all]" >&2; exit 1 ;;
 esac
