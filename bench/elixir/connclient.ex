@@ -97,8 +97,13 @@ defmodule Bench.Connclient do
 
         with :ok <- :gen_tcp.send(socket, frame),
              {:ok, reply} <- :gen_tcp.recv(socket, size + 2, @timeout_ms) do
-          # A wrong echo crashes the run rather than counting as a failure.
-          ^reply = <<0x81, size, text::binary>>
+          # A wrong echo ends the run rather than counting as a failure. Raising
+          # would only end this client, so halt the whole VM.
+          if reply != <<0x81, size, text::binary>> do
+            IO.puts(:stderr, "connclient: wrong echo for #{text}: #{inspect(reply)}")
+            :erlang.halt(1)
+          end
+
           send(main, {:echoed, seq, now() - due})
         else
           _ -> send(main, :failed)
