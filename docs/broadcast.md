@@ -2,22 +2,22 @@
 
 Raw results: [broadcast.csv](../results/linux-amd-ryzen-5-4600h-31gb/broadcast.csv) (Linux, Ryzen 5 4600H); [broadcast.csv](../results/darwin-apple-m1-8gb/broadcast.csv) (macOS, Apple M1).
 
-Measured on 2026-12-25 on Linux 6.18 (Ryzen 5 4600H, 12 threads). One publisher sends the same payload to 10,000 subscriber processes and waits for every reply, 100 times. Each figure is the mean of 5 runs. The CPU governor was `schedutil` and the machine was not idle.
+Measured on 2026-12-27 on Linux 6.18 (Ryzen 5 4600H, 12 threads). One publisher sends the same payload to 10,000 subscriber processes and waits for every reply, 100 times. Each figure is the mean of 5 runs. The CPU governor was `schedutil` and the machine was not idle: the load average was about 1.1 before the run.
 
 Two payload sizes are used. 1 MB is a stress test, closer to pushing config or media. 1 KB stands for a chat message or a live feed update.
 
 | Payload | Elixir time per broadcast | Inko time per broadcast | Elixir peak memory | Inko peak memory |
 |---|---|---|---|---|
-| 1 KB | **9.8 ms** | 20 ms | 215 MiB | **84 MiB** |
-| 1 MB | **10 ms** | 20 ms | 156 MiB | **85 MiB** |
+| 1 KB | **10 ms** | 16 ms | 200 MiB | **84 MiB** |
+| 1 MB | **10 ms** | 16 ms | 146 MiB | **85 MiB** |
 
-- **The time is from the first send until the last reply**, so it includes the replies. It is about 1 µs per subscriber in Elixir and 2 µs in Inko. Why they differ was not profiled.
+- **The time is from the first send until the last reply**, so it includes the replies. It is about 1 µs per subscriber in Elixir and 1.6 µs in Inko. Why they differ was not profiled.
 - **Neither language copies the payload.** Every subscriber keeps it, so 10,000 copies of 1 MB would need about 10 GB. Erlang reference counts binaries over 64 bytes and Inko reference counts `String`. This is why the two sizes take the same time, unlike [large messages](large-messages.md), where Erlang copies.
 - **Elixir used more memory at 1 KB than at 1 MB** in every run. Why was not checked.
 
 ## macOS (Apple M1)
 
-Measured on 2026-12-25 on macOS 27.0.1 (Apple M1, 8 GB), with the same sizes and run counts. The load average was about 3 before the run. Unlike the Linux figures above, these include the untimed warm-up round, so do not compare the two tables.
+Measured on 2026-12-25 on macOS 27.0.1 (Apple M1, 8 GB), with the same sizes and run counts. The load average was about 3 before the run. This is a different machine from the Linux one, so do not compare the two tables.
 
 | Payload | Elixir time per broadcast | Inko time per broadcast | Elixir peak memory | Inko peak memory |
 |---|---|---|---|---|
@@ -35,7 +35,7 @@ Measured on 2026-12-25 on macOS 27.0.1 (Apple M1, 8 GB), with the same sizes and
 
 | What | Tool |
 |---|---|
-| Time per broadcast | A timer in each program (`System.monotonic_time`, `std.time.Instant`), started after setup and one untimed warm-up round; the elapsed time is divided by the 100 rounds. The Linux figures predate the warm-up round. |
+| Time per broadcast | A timer in each program (`System.monotonic_time`, `std.time.Instant`), started after setup and one untimed warm-up round; the elapsed time is divided by the 100 rounds. |
 | Peak memory | `/usr/bin/time -l` on macOS, `/usr/bin/time -f '%M'` on Linux: peak RSS of the whole process, including setup |
 | Correctness | `run.sh` checks the sum of the replies on every run |
 
@@ -64,7 +64,7 @@ A review on 2026-12-25 found no critical problems, and Elixir stayed about 2 tim
 
 **Important**
 
-1. **The table's Inko time includes some setup.** A process's stack is created when it first runs, so Inko created 10,000 stacks inside the timed section, which Elixir mostly avoids. At 1 KB, Inko took about 180 ms per broadcast over 1 round, 35 ms over 10 and 20 ms over 100. With one untimed round first it averaged 18.9 ms against 20.7 ms (8 runs each), so the table's Inko time is about 9% high. Both programs now run an untimed warm-up round, but the figures above were measured before that and still need measuring again.
+1. **The table's Inko time includes some setup.** A process's stack is created when it first runs, so Inko created 10,000 stacks inside the timed section, which Elixir mostly avoids. At 1 KB, Inko took about 180 ms per broadcast over 1 round, 35 ms over 10 and 20 ms over 100. With one untimed round first it averaged 18.9 ms against 20.7 ms (8 runs each), so the Inko time measured then was about 9% high. Both programs now run an untimed warm-up round. The figures above include it: Linux was measured again on 2026-12-27.
 
 **Minor**
 
