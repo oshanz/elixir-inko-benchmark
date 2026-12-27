@@ -70,7 +70,7 @@ A review on 2026-12-25 found no critical problems, and Elixir stayed about 2 tim
 
 2. Elixir's peak memory grows with the number of rounds: about 107 MiB after 1, 219 MiB after 100 and 246 MiB after 500. Inko stayed at about 85 MiB.
 3. The first Inko version's figures were measured by hand: they are not in `results/`. The review reproduced them at 1 KB only.
-4. A lost reply hangs the run instead of failing it, as neither the programs nor `run.sh` has a timeout.
+4. A lost reply hung the run instead of failing it. `run.sh` now kills a run after `RUN_TIMEOUT` seconds (600 by default); the programs still have no timeout.
 
 Not checked by the review: macOS, bash 3.2, why the two languages differ in speed, and the effect of the CPU governor and background load.
 

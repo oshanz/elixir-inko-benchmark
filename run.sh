@@ -24,6 +24,8 @@ eval "$(mise env -s bash)"
 : "${CONN_RATE:=1000}" "${CONN_SECS:=10}"
 : "${BCAST_SUBS:=10000}" "${BCAST_BYTES:=1024 1048576}" "${BCAST_ROUNDS:=100}" "${BCAST_RUNS:=5}"
 : "${MSG_ROWS:=1000}" "${MSG_COLS:=1000}" "${MSG_HOPS:=200}" "${MSG_RUNS:=5}"
+# Seconds before a measured run counts as hung and is killed.
+: "${RUN_TIMEOUT:=600}"
 
 # A folder name from the OS, CPU and memory, so each machine keeps its own results.
 machine() {
@@ -95,17 +97,34 @@ bench() { # name args...
     --export-markdown "$RESULTS/$1.md" --export-csv "$RESULTS/$1.csv"
 }
 
+# Runs a command and kills its child after $1 seconds, then exits 142 (128 +
+# SIGALRM). It stays outside /usr/bin/time: peak RSS survives exec on Linux, so
+# perl in the measured process would raise small programs' figures.
+watchdog() { # seconds /usr/bin/time args...
+  perl -e '
+    my $limit = shift;
+    my $pid = fork // die;
+    exec @ARGV or die unless $pid;
+    my $late;
+    $SIG{ALRM} = sub { $late = 1; system "pkill", "-KILL", "-P", $pid };
+    alarm $limit;
+    waitpid $pid, 0;
+    if ($late) { warn "timed out after ${limit}s\n"; exit 142 }
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
+}
+
 # Run a command, print its stdout, and write its peak RSS in KiB to file $1.
+# The limit is RUN_TIMEOUT seconds, or $limit if set.
 timed() { # statsfile cmd...
   local stats=$1 status=0
   shift
   if [[ $(uname) == Darwin ]]; then
     # BSD time: -l reports "<bytes>  maximum resident set size"
-    /usr/bin/time -l -o "$stats" "$@" || status=$?
+    watchdog "${limit:-$RUN_TIMEOUT}" /usr/bin/time -l -o "$stats" "$@" || status=$?
     echo $(( $(awk '/maximum resident set size/ {print $1}' "$stats") / 1024 )) > "$stats"
     return "$status"
   else
-    /usr/bin/time -o "$stats" -f '%M' "$@"
+    watchdog "${limit:-$RUN_TIMEOUT}" /usr/bin/time -o "$stats" -f '%M' "$@"
   fi
 }
 
@@ -207,8 +226,8 @@ fairness() {
     for run in $(seq "$FAIR_RUNS"); do
       stats=$(mktemp)
       status=0
-      # A starved program can't stop itself, so perl's alarm kills it (macOS has no timeout).
-      out=$(timed "$stats" perl -e 'alarm shift; exec @ARGV' "$FAIR_TIMEOUT" $cmd) || status=$?
+      # A starved program can't stop itself, so timed kills it.
+      out=$(limit=$FAIR_TIMEOUT timed "$stats" $cmd) || status=$?
       if (( status == 142 )); then # 128 + SIGALRM
         echo "$lang,$run,starved,,,,," | tee -a "$RESULTS/fairness.csv"
       elif (( status != 0 )) || [[ ${out%% *} != $(( FAIR_REQUESTS * (FAIR_REQUESTS + 1) / 2 )) ]]; then
