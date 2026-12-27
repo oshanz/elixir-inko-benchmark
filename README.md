@@ -1,6 +1,6 @@
 # Elixir vs. Inko benchmarks
 
-The same programs written in both languages, compared on speed, latency and memory. Better values are in **bold**. Each case name links to its details. The results below were measured on Linux ([machines](#about-the-results)).
+The same programs written in both languages, compared on speed, latency and memory. Better values are in **bold**. Each case name links to its details. The results below were measured on Linux (AMD Ryzen 5 4600H, 6 cores and 12 threads, 30 GiB, openSUSE Tumbleweed, kernel 6.18).
 
 | # | Case | Description | Measure | Result |
 |---|---|---|---|---|
@@ -22,11 +22,6 @@ The same programs written in both languages, compared on speed, latency and memo
 
 ## About the results
 
-
-| Machine | CPU | Memory | OS |
-|---|---|---|---|
-| Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 |
-
 ### Tool versions
 
 | Tool | Version |
@@ -38,8 +33,6 @@ The same programs written in both languages, compared on speed, latency and memo
 | Bandit | 1.16.0 |
 | oha | 1.17.0 |
 | jq | 1.8.2 |
-
-The Elixir programs are now built with `MIX_ENV=prod mix compile`, which consolidates protocols. The results above were measured before that change, with `elixirc`, and have not been re-measured, except binary-trees, large messages, data pipeline, allocation churn, spawn cost, HTTP + JSON and many connections.
 
 ## Running
 
