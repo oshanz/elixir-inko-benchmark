@@ -41,6 +41,8 @@ The same programs written in both languages, compared on speed, latency and memo
 | oha | 1.17.0 |
 | jq | 1.8.2 |
 
+The Elixir programs are now built with `MIX_ENV=prod mix compile`, which consolidates protocols. The results above were measured before that change, with `elixirc`, and have not been re-measured.
+
 ## Running
 
 ```sh

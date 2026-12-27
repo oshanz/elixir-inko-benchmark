@@ -42,41 +42,36 @@ machine() {
 : "${RESULTS:=results/$(machine)}"
 
 ebin=$(elixir -e 'IO.puts(Application.app_dir(:elixir, "ebin"))')
-mkdir -p build/elixir "$RESULTS"
+mix_lib=build/mix/_build/prod/lib
+mkdir -p "$RESULTS"
 
 build() {
-  # http.ex and connections.ex need Bandit, so only build_http compiles them.
-  local sources=() f
-  for f in bench/elixir/*.ex; do
-    [[ $f == */http.ex || $f == */connections.ex ]] || sources+=("$f")
-  done
-  elixirc -o build/elixir "${sources[@]}"
-  # inko writes its binaries to build/release/
-  for f in bench/inko/*.inko; do inko build --release "$f"; done
-}
-
-# Fetch and build Bandit, then the servers that use it.
-build_http() {
+  # A production Mix build: MIX_ENV=prod, with protocols consolidated.
   (
     export MIX_ENV=prod MIX_BUILD_ROOT="$PWD/build/mix/_build"
     cd bench/http_deps
     mix local.hex --if-missing --force
     mix local.rebar --if-missing --force
     mix deps.get
-    mix deps.compile
+    mix compile
   )
-  elixirc -pa 'build/mix/_build/prod/lib/*/ebin' -o build/elixir bench/elixir/http.ex bench/elixir/connections.ex
+  # inko writes its binaries to build/release/
+  local f
+  for f in bench/inko/*.inko; do inko build --release "$f"; done
 }
 
 elixir_cmd() { # name args...
   # ${1^} needs bash 4; macOS ships 3.2
   local module="Elixir.Bench.$(printf %s "${1:0:1}" | tr '[:lower:]' '[:upper:]')${1:1}"
-  local paths="$ebin build/elixir"
+  local paths="$ebin $mix_lib/http_deps/ebin"
   if [[ $1 == http || $1 == connections ]]; then
     local lib; lib=$(dirname "$(dirname "$ebin")")
-    paths="$paths $lib/logger/ebin $lib/eex/ebin $(echo build/mix/_build/prod/lib/*/ebin)"
+    paths="$paths $lib/logger/ebin $lib/eex/ebin $(echo $mix_lib/*/ebin)"
   fi
   shift
+  # erl puts the last -pa folder first, so the consolidated protocols go last to
+  # win over the unconsolidated ones in $ebin.
+  paths="$paths $mix_lib/http_deps/consolidated"
   echo "erl -noshell -pa $paths -s $module main -extra $*"
 }
 
@@ -522,8 +517,8 @@ case "${1:-all}" in
   faults) build; faults ;;
   output) build; output ;;
   broadcast) build; broadcast ;;
-  http) build; build_http; http ;;
-  connections) build; build_http; connections ;;
-  all) build; build_http; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http; connections; broadcast ;;
+  http) build; http ;;
+  connections) build; connections ;;
+  all) build; bench startup; bench nbody "$NBODY"; bench spectralnorm "$SPECTRAL"; bench binarytrees "$TREES"; bench parsing "$PARSE"; ring; spawn; largemsg; pipeline; churn; fairness; scaling; memory; faults; output; http; connections; broadcast ;;
   *) echo "usage: $0 [startup|cpu|ring|spawn|largemsg|pipeline|churn|fairness|scaling|memory|faults|output|http|connections|broadcast|all]" >&2; exit 1 ;;
 esac

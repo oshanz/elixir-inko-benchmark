@@ -31,7 +31,7 @@ Measured on 2026-12-25 on macOS 27.0.1 (Apple M1, 8 GB), with the same sizes and
 
 ## How these were measured
 
-`./run.sh broadcast` builds both programs (`elixirc`, `inko build --release`) and runs each language and payload size 5 times. The tables show the mean. No profiler or hyperfine is used.
+`./run.sh broadcast` builds both programs (`MIX_ENV=prod mix compile`, `inko build --release`; the figures here predate the Mix build and used `elixirc`) and runs each language and payload size 5 times. The tables show the mean. No profiler or hyperfine is used.
 
 | What | Tool |
 |---|---|
