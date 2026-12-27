@@ -32,7 +32,7 @@ These cost a compile cycle each but are not limitations.
 
 ## Performance
 
-One preliminary run, with sizes and machine details on the per-case pages linked from the [README](../README.md). The causes have not been profiled, so these are observations rather than confirmed limitations of Inko. Our code may be part of the reason.
+Means of repeated runs, with sizes and machine details on the per-case pages linked from the [README](../README.md). The causes have not been profiled, so these are observations rather than confirmed limitations of Inko. Our code may be part of the reason.
 
 | Case | Inko compared with Elixir |
 |---|---|
