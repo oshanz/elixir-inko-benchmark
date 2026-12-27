@@ -22,17 +22,21 @@ Limits:
 
 - Only p99.9 and max are saved, not the median or p99.
 - The saved times stay in memory, so they add to peak RSS and to the data Elixir's collector handles.
-- Measured on macOS (Apple M1), so not directly comparable with the Linux rows.
-- Inko's max varied a lot between runs (75 µs to 5.2 ms), so it needs more runs.
+- The machine was not idle: desktop applications kept the load average around 5 to 6. Tail latency is sensitive to that.
+- Max comes from a single iteration per run, and Inko's ranged from 0.93 to 1.74 ms.
 
-Raw results: [churn.csv](../results/darwin-apple-m1-8gb/churn.csv).
+Raw results: [churn.csv](../results/linux-amd-ryzen-5-4600h-31gb/churn.csv) (Linux, Ryzen 5 4600H).
 
 ## Results
 
+Measured on 2026-12-27 on Linux 6.18.
+
 | Measure | Elixir | Inko | Result |
 |---|---|---|---|
-| p99.9 | **24.4 µs** | 30.3 µs | Elixir 1.2x lower |
-| Max | 15.6 ms | **1.1 ms** | Inko 14x lower |
-| Peak memory | 367 MiB | **49 MiB** | Inko 7.5x less |
+| p99.9 | 175 µs | **96 µs** | Inko 1.8x lower |
+| Max | 16.8 ms | **1.2 ms** | Inko 14x lower |
+| Peak memory | 368 MiB | **60 MiB** | Inko 6.2x less |
 
-Inko's mean max comes mostly from one run of 5.2 ms; its median max is 144 µs.
+A repeat of all five runs gave similar means: p99.9 of 170 µs for Elixir and 100 µs for Inko, max of 16.9 ms and 0.78 ms.
+
+An earlier macOS run (Apple M1, built without protocol consolidation) is in [churn.csv](../results/darwin-apple-m1-8gb/churn.csv): p99.9 of 24.4 µs for Elixir and 30.3 µs for Inko, max of 15.6 ms and 1.1 ms, 367 MiB and 49 MiB. It is from another machine, so don't compare it with the numbers above.

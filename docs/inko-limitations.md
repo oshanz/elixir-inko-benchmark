@@ -49,4 +49,4 @@ Means of repeated runs, with sizes and machine details on the per-case pages lin
 | fault recovery, requests per second | 2.7 times lower at 10% failures, 3.1 times lower with none |
 | parallel scaling, speedup on 8 threads | 5.1x against 6.0x (run time was still 3.4 times lower) |
 
-Inko was faster on startup, large messages, n-body, spectral-norm and parallel scaling. It used less peak memory in every other case that finished, except memory footprint and broadcast on macOS.
+Inko was faster on startup, large messages, n-body, spectral-norm, parallel scaling and allocation churn (p99.9 and max latency). It used less peak memory in every other case that finished, except memory footprint and broadcast on macOS.
