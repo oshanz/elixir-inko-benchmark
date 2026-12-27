@@ -36,6 +36,7 @@ Means of repeated runs, with sizes and machine details on the per-case pages lin
 
 | Case | Inko compared with Elixir |
 |---|---|
+| spawn cost, spawns per second | 1.04 to 1.10 times lower (peak memory was 6.8 times lower) |
 | Ring, messages per second | about 5.5 times lower |
 | Data pipeline, records per second | about 3.5 times lower (peak memory was 2.6 times lower) |
 | binary-trees, run time | 2.7 times slower |

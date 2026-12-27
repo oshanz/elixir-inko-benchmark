@@ -1,10 +1,10 @@
 # Elixir vs. Inko benchmarks
 
-The same programs written in both languages, compared on speed, latency and memory. Better values are in **bold**. Each case name links to its details. Rows marked (macOS) were measured on the Apple M1, the rest on Linux ([machines](#about-the-results)).
+The same programs written in both languages, compared on speed, latency and memory. Better values are in **bold**. Each case name links to its details. The results below were measured on Linux ([machines](#about-the-results)).
 
 | # | Case | Description | Measure | Result |
 |---|---|---|---|---|
-| 1 | [Spawn cost](docs/spawn-cost.md) | 1M processes are started, and each replies once | Spawn time, peak memory | (macOS)<br>Elixir: **about 1.13M spawns/s**, about 291 MiB<br>Inko: about 1.05M spawns/s, **about 57 MiB**<br><br>💧 Elixir 1.08x faster; 🦜 Inko 5.1x less memory |
+| 1 | [Spawn cost](docs/spawn-cost.md) | 1M processes are started, and each replies once | Spawn time, peak memory | Elixir: **about 579k spawns/s**, about 328 MiB<br>Inko: about 556k spawns/s, **about 48 MiB**<br><br>💧 Elixir 1.04x faster; 🦜 Inko 6.8x less memory |
 | 2 | [Ring](docs/ring.md) | A token is passed around 1,000 processes millions of times | Messages per second | Elixir: **about 3.05M msg/s**, about 73 MiB<br>Inko: about 0.55M msg/s, **about 11 MiB**<br><br>💧 Elixir 5.5x faster; 🦜 Inko 6.8x less memory |
 | 3 | [Large messages](docs/large-messages.md) | Big nested structures are sent between processes | Throughput, peak memory | Elixir: about 96 msg/s, about 763 MiB<br>Inko: **about 37k msg/s**, **about 11 MiB**<br><br>🦜 Inko 385x faster, 71x less memory |
 | 4 | [Data pipeline](docs/data-pipeline.md) | Records are generated, transformed and aggregated in separate processes | Records per second, memory | Elixir: **about 2.35M records/s**, about 614 MiB<br>Inko: about 0.67M records/s, **about 233 MiB**<br><br>💧 Elixir 3.5x faster; 🦜 Inko 2.6x less memory |
@@ -41,7 +41,7 @@ The same programs written in both languages, compared on speed, latency and memo
 | oha | 1.17.0 |
 | jq | 1.8.2 |
 
-The Elixir programs are now built with `MIX_ENV=prod mix compile`, which consolidates protocols. The results above were measured before that change, with `elixirc`, and have not been re-measured, except binary-trees, large messages, data pipeline, allocation churn, HTTP + JSON and many connections.
+The Elixir programs are now built with `MIX_ENV=prod mix compile`, which consolidates protocols. The results above were measured before that change, with `elixirc`, and have not been re-measured, except binary-trees, large messages, data pipeline, allocation churn, spawn cost, HTTP + JSON and many connections.
 
 ## Running
 
