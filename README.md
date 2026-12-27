@@ -26,8 +26,6 @@ The same programs written in both languages, compared on speed, latency and memo
 | Machine | CPU | Memory | OS |
 |---|---|---|---|
 | Linux | AMD Ryzen 5 4600H (6 cores, 12 threads) | 30 GiB | openSUSE Tumbleweed, kernel 6.18 |
-| macOS | Apple M1 (8 cores: 4 performance, 4 efficiency) | 8 GiB | macOS 27.0.1 |
-
 
 ### Tool versions
 
