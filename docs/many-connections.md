@@ -39,7 +39,7 @@ p50 and p99 are about the same, with overlapping runs. Inko's p99.9 was lower; E
 
 - **Idle timeouts are raised to 10 minutes** in both servers. By default Inko's `Websocket` gives up on a read after 60 s.
 - **Bandit hibernates a connection after 15 s idle** by default, which frees memory. It is left on, and memory is read after it has happened.
-- **The figures were measured without protocol consolidation**, which `run.sh` now does, as in [HTTP + JSON](http-json.md). Its effect on this case was not measured.
+- **The figures were measured without protocol consolidation**, which `run.sh` now does, as a Mix release does. Its effect on this case was not measured.
 - **The client uses one loopback address per 20,000 connections** (127.0.0.2 and up) so it doesn't run out of ports. macOS only has 127.0.0.1 by default, so the larger steps need extra setup there, and the case has not been run on macOS.
 
 ## Design decisions

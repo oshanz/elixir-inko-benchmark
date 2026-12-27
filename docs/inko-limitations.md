@@ -40,7 +40,7 @@ Means of repeated runs, with sizes and machine details on the per-case pages lin
 | binary-trees, run time | 2.7 times slower |
 | parsing, run time | 1.4 times slower |
 | building output, responses per second | about 1.1 times lower (peak memory was 19 times lower) |
-| HTTP + JSON, requests per second | about the same: 1.1 times lower on 8 connections, 1.07 times higher on 256 |
+| HTTP + JSON, requests per second | 1.18 times lower on 8 connections, about the same on 64 and 256 |
 | many connections, memory and p99 latency | about the same p99; 1.1 times less memory at 100,000 connections |
 | broadcast, 10,000 subscribers | about 1.5 times slower on Linux and 2 times on macOS (on Linux, peak memory was 1.7 to 2.4 times lower; on macOS it was about 2 times higher) |
 | fairness, 100 hogs | no result within 60 s |
