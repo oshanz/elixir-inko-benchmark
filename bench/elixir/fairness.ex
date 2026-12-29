@@ -1,16 +1,20 @@
 defmodule Bench.Fairness do
+  # Hogs keep every thread busy while requests take this path:
+  #
+  #   main -> echo -> collector
+  #
   # One request is due every millisecond.
   @interval_ns 1_000_000
 
   def main do
-    [hogs, requests] = Enum.map(:init.get_plain_arguments(), &List.to_integer/1)
-    main = self()
-    collector = spawn(fn -> collect(0, [], []) end)
-    echo = spawn(fn -> echo(collector) end)
-    for i <- 1..hogs//1, do: spawn(fn -> spin(i) end)
+    [hog_count, request_count] = Enum.map(:init.get_plain_arguments(), &List.to_integer/1)
+    parent = self()
+    collector = spawn(fn -> collect_requests(0, [], []) end)
+    echo = spawn(fn -> forward_messages(collector) end)
+    for seed <- 1..hog_count//1, do: spawn(fn -> spin(seed) end)
     Process.sleep(100)
-    send_requests(1, requests, now(), echo)
-    send(echo, {:finish, main})
+    send_requests(1, request_count, now_ns(), echo)
+    send(echo, {:finish, parent})
 
     receive do
       {:result, line} -> IO.puts(line)
@@ -19,46 +23,60 @@ defmodule Bench.Fairness do
     :erlang.halt()
   end
 
-  defp now, do: System.monotonic_time(:nanosecond)
+  defp now_ns, do: System.monotonic_time(:nanosecond)
 
   # Busy work that never sleeps or messages. x stays within 32 bits.
   defp spin(x), do: spin(rem(x * 31 + 7, 4_294_967_296))
 
-  defp send_requests(i, n, _start, _echo) when i > n, do: :ok
+  defp send_requests(id, request_count, _started_at, _echo) when id > request_count, do: :ok
 
   # Due times are fixed up front, so a late send doesn't move the later ones.
-  defp send_requests(i, n, start, echo) do
-    due = start + i * @interval_ns
-    early = due - now()
-    if early > 0, do: Process.sleep(div(early + 999_999, 1_000_000))
-    send(echo, {:request, i, due, now() - due})
-    send_requests(i + 1, n, start, echo)
+  defp send_requests(id, request_count, started_at, echo) do
+    due = started_at + id * @interval_ns
+    sleep_until(due)
+    send(echo, {:request, id, due, now_ns() - due})
+    send_requests(id + 1, request_count, started_at, echo)
   end
 
-  defp echo(collector) do
+  # Process.sleep takes milliseconds, so round up to avoid waking early.
+  defp sleep_until(due) do
+    remaining_ns = due - now_ns()
+    if remaining_ns > 0, do: Process.sleep(div(remaining_ns + 999_999, 1_000_000))
+  end
+
+  defp forward_messages(collector) do
     receive do
       message -> send(collector, message)
     end
 
-    echo(collector)
+    forward_messages(collector)
   end
 
-  defp collect(sum, lats, lates) do
+  # Latency runs from when a request was due; lateness is how late it was sent.
+  defp collect_requests(id_sum, latencies, send_delays) do
     receive do
-      {:request, id, due, late} ->
-        collect(sum + id, [now() - due | lats], [late | lates])
+      {:request, id, due, send_delay} ->
+        collect_requests(id_sum + id, [now_ns() - due | latencies], [send_delay | send_delays])
 
-      {:finish, main} ->
-        lats = lats |> Enum.sort() |> List.to_tuple()
-        lates = lates |> Enum.sort() |> List.to_tuple()
-        max = elem(lats, tuple_size(lats) - 1)
-        line = "#{sum} #{at(lats, 990)} #{at(lats, 999)} #{max} #{at(lates, 999)}"
-        send(main, {:result, line})
+      {:finish, parent} ->
+        send(parent, {:result, summarize(id_sum, latencies, send_delays)})
     end
   end
 
-  defp at(sorted, permille) do
-    n = tuple_size(sorted)
-    elem(sorted, min(n - 1, div(n * permille, 1000)))
+  # "<id sum> <p99> <p99.9> <max latency> <p99.9 send delay>", times in ns.
+  defp summarize(id_sum, latencies, send_delays) do
+    latencies = sort_to_tuple(latencies)
+    send_delays = sort_to_tuple(send_delays)
+    max_latency = elem(latencies, tuple_size(latencies) - 1)
+
+    "#{id_sum} #{percentile(latencies, 990)} #{percentile(latencies, 999)} " <>
+      "#{max_latency} #{percentile(send_delays, 999)}"
+  end
+
+  defp sort_to_tuple(values), do: values |> Enum.sort() |> List.to_tuple()
+
+  defp percentile(sorted, permille) do
+    size = tuple_size(sorted)
+    elem(sorted, min(size - 1, div(size * permille, 1000)))
   end
 end
