@@ -1,41 +1,51 @@
 defmodule Bench.Broadcast do
+  # One publisher sends the same payload to every subscriber:
+  #
+  #   publisher -> each subscriber -> publisher
+  #
+  # A round ends when every subscriber has replied.
   def main do
-    [subs, bytes, rounds] = Enum.map(:init.get_plain_arguments(), &List.to_integer/1)
-    pids = for _ <- 1..subs, do: spawn(fn -> subscribe(<<>>) end)
-    payload = :binary.copy("x", bytes)
+    [subscriber_count, payload_bytes, round_count] =
+      Enum.map(:init.get_plain_arguments(), &List.to_integer/1)
+
+    subscribers = for _ <- 1..subscriber_count, do: spawn(fn -> hold_payload(<<>>) end)
+    payload = :binary.copy("x", payload_bytes)
+
     # One untimed round, so that first-run setup is not measured.
-    publish(pids, payload, subs, 1, 0)
-    start = System.monotonic_time(:nanosecond)
+    broadcast_round(subscribers, subscriber_count, payload, 0)
 
-    sum = publish(pids, payload, subs, rounds, 0)
+    started_at = System.monotonic_time(:nanosecond)
 
-    ns = System.monotonic_time(:nanosecond) - start
-    IO.puts("#{sum} #{div(ns, rounds)}")
+    total =
+      Enum.reduce(1..round_count//1, 0, fn _round, total ->
+        broadcast_round(subscribers, subscriber_count, payload, total)
+      end)
+
+    elapsed_ns = System.monotonic_time(:nanosecond) - started_at
+    IO.puts("#{total} #{div(elapsed_ns, round_count)}")
     :erlang.halt()
   end
 
-  defp publish(_pids, _payload, _subs, 0, sum), do: sum
-
-  # A round ends when every subscriber has replied.
-  defp publish(pids, payload, subs, rounds, sum) do
-    Enum.each(pids, &send(&1, {:msg, payload, self()}))
-    publish(pids, payload, subs, rounds - 1, collect(subs, sum))
+  # Sends the payload to everyone and returns total plus their replies.
+  defp broadcast_round(subscribers, subscriber_count, payload, total) do
+    Enum.each(subscribers, &send(&1, {:payload, payload, self()}))
+    collect_replies(subscriber_count, total)
   end
 
-  defp collect(0, sum), do: sum
+  defp collect_replies(0, total), do: total
 
-  defp collect(left, sum) do
+  defp collect_replies(replies_left, total) do
     receive do
-      {:ok, n} -> collect(left - 1, sum + n)
+      {:reply, value} -> collect_replies(replies_left - 1, total + value)
     end
   end
 
   # Each subscriber keeps the last payload as its state.
-  defp subscribe(_payload) do
+  defp hold_payload(_last_payload) do
     receive do
-      {:msg, payload, from} ->
-        send(from, {:ok, byte_size(payload) + :binary.last(payload)})
-        subscribe(payload)
+      {:payload, payload, publisher} ->
+        send(publisher, {:reply, byte_size(payload) + :binary.last(payload)})
+        hold_payload(payload)
     end
   end
 end

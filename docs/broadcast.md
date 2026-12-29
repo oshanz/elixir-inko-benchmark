@@ -4,6 +4,28 @@ Raw results: [broadcast.csv](../results/linux-amd-ryzen-5-4600h-31gb/broadcast.c
 
 Measured on 2026-12-27 on Linux 6.18 (Ryzen 5 4600H, 12 threads). One publisher sends the same payload to 10,000 subscriber processes and waits for every reply, 100 times. Each figure is the mean of 5 runs. The CPU governor was `schedutil` and the machine was not idle: the load average was about 1.1 before the run.
 
+Shown here is the Elixir program with 3 subscribers and 1 timed round. Inko collects the replies differently, see [How the replies are collected](#how-the-replies-are-collected).
+
+```mermaid
+sequenceDiagram
+    participant P as publisher
+    participant A as subscriber 1
+    participant B as subscriber 2
+    participant C as subscriber 3
+
+    Note over P,C: subscribers spawned, payload built, one untimed round
+    Note over P: timer starts
+    P->>A: payload
+    P->>B: payload
+    P->>C: payload
+    A-->>P: size + last byte
+    B-->>P: size + last byte
+    C-->>P: size + last byte
+    Note over P: all 3 replied, timer stops
+```
+
+Replies can arrive in any order, and may start before the last send.
+
 Two payload sizes are used. 1 MB is a stress test, closer to pushing config or media. 1 KB stands for a chat message or a live feed update.
 
 | Payload | Elixir time per broadcast | Inko time per broadcast | Elixir peak memory | Inko peak memory |
