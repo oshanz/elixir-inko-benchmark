@@ -1,41 +1,48 @@
 defmodule Bench.Pipeline do
+  # Records pass through three stages, each in its own process:
+  #
+  #   generate -> transform -> aggregate
   def main do
-    [count] = Enum.map(:init.get_plain_arguments(), &List.to_integer/1)
-    parent = self()
-    aggregator = spawn(fn -> aggregate(count, 0, parent) end)
+    [record_count] = Enum.map(:init.get_plain_arguments(), &List.to_integer/1)
+
+    main_pid = self()
+    aggregator = spawn(fn -> aggregate(record_count, 0, main_pid) end)
     transformer = spawn(fn -> transform(aggregator) end)
+
     start = System.monotonic_time(:nanosecond)
-    spawn(fn -> generate(count, transformer) end)
+    spawn(fn -> generate(record_count, transformer) end)
 
     receive do
       {:done, sum} ->
-        ns = System.monotonic_time(:nanosecond) - start
-        IO.puts("#{sum} #{div(count * 1_000_000_000, ns)}")
+        elapsed_ns = System.monotonic_time(:nanosecond) - start
+        IO.puts("#{sum} #{div(record_count * 1_000_000_000, elapsed_ns)}")
     end
 
     :erlang.halt()
   end
 
-  defp generate(0, _next), do: :ok
+  defp generate(0, _transformer), do: :ok
 
-  defp generate(i, next) do
-    send(next, {:record, i})
-    generate(i - 1, next)
+  defp generate(record_id, transformer) do
+    send(transformer, {:record, record_id})
+    generate(record_id - 1, transformer)
   end
 
-  defp transform(next) do
+  defp transform(aggregator) do
     receive do
-      {:record, i} -> send(next, {:record, rem(i * 31 + 7, 1009)})
+      {:record, record_id} ->
+        value = rem(record_id * 31 + 7, 1009)
+        send(aggregator, {:record, value})
     end
 
-    transform(next)
+    transform(aggregator)
   end
 
-  defp aggregate(0, sum, parent), do: send(parent, {:done, sum})
+  defp aggregate(0, sum, main_pid), do: send(main_pid, {:done, sum})
 
-  defp aggregate(left, sum, parent) do
+  defp aggregate(records_left, sum, main_pid) do
     receive do
-      {:record, v} -> aggregate(left - 1, sum + v, parent)
+      {:record, value} -> aggregate(records_left - 1, sum + value, main_pid)
     end
   end
 end
