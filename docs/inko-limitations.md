@@ -18,7 +18,7 @@ Found while writing the benchmarks with Inko 0.22.0 (from 2026-12-24).
 
 These cost a compile cycle each but are not limitations.
 
-- `std.json` writes a space after each `:` and `,` even in its compact form (`Generator.new(0)`), although its doc comments show none. There is no option to turn this off.
+- `std.json` writes a space after each `:` and `,` even in its compact form (`Generator.new(0)`), although its doc comments show none. There is no option to turn this off. Reported as [inko#1042](https://codeberg.org/inko-lang/inko/issues/1042); closed as fixed on 2026-12-28, milestone 0.23.0.
 - `Array.get` and `get_mut` return a `Result`, while `Int.parse` returns an `Option`.
 - `Option` has no `or_panic`; we used `get`.
 - `or_panic` takes no message; `or_panic_with` does.
